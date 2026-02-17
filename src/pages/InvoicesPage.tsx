@@ -1,14 +1,16 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { DateRangePicker } from '@/components/forms/DateRangePicker';
+import { InvoiceForm } from '@/components/forms/InvoiceForm';
 import { mockInvoices, mockVendors } from '@/data/mock';
-import { formatCurrency, formatDate, cn } from '@/utils';
-import type { InvoiceStatus, InvoiceFilters } from '@/types';
+import { formatCurrency, formatDate, generateId, cn } from '@/utils';
+import type { InvoiceStatus, InvoiceFilters, Invoice } from '@/types';
 import {
   Search, Filter, Plus, ChevronUp, ChevronDown, Download,
-  ArrowUpDown, X,
+  ArrowUpDown, X, CheckCircle,
 } from 'lucide-react';
 
 const statuses: { value: InvoiceStatus | 'all'; label: string }[] = [
@@ -24,6 +26,11 @@ const statuses: { value: InvoiceStatus | 'all'; label: string }[] = [
 export function InvoicesPage() {
   const navigate = useNavigate();
   const [showFilters, setShowFilters] = useState(false);
+  const [showNewInvoice, setShowNewInvoice] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [invoices, setInvoices] = useState<Invoice[]>([...mockInvoices]);
+
   const [filters, setFilters] = useState<InvoiceFilters>({
     search: '',
     status: 'all',
@@ -37,7 +44,7 @@ export function InvoicesPage() {
   });
 
   const filtered = useMemo(() => {
-    let result = [...mockInvoices];
+    let result = [...invoices];
 
     if (filters.search) {
       const q = filters.search.toLowerCase();
@@ -73,14 +80,14 @@ export function InvoicesPage() {
     });
 
     return result;
-  }, [filters]);
+  }, [filters, invoices]);
 
   const stats = useMemo(() => ({
-    total: mockInvoices.length,
-    totalAmount: mockInvoices.reduce((s, i) => s + i.amount, 0),
-    pending: mockInvoices.filter((i) => i.status === 'pending').length,
-    overdue: mockInvoices.filter((i) => i.status === 'overdue').length,
-  }), []);
+    total: invoices.length,
+    totalAmount: invoices.reduce((s, i) => s + i.amount, 0),
+    pending: invoices.filter((i) => i.status === 'pending').length,
+    overdue: invoices.filter((i) => i.status === 'overdue').length,
+  }), [invoices]);
 
   const toggleSort = (col: InvoiceFilters['sortBy']) => {
     setFilters((f) => ({
@@ -97,8 +104,75 @@ export function InvoicesPage() {
       : <ChevronDown className="w-3.5 h-3.5 text-brand-red" />;
   };
 
+  const handleCreateInvoice = useCallback(async (data: {
+    vendorId: string;
+    description: string;
+    issueDate: string;
+    dueDate: string;
+    currency: string;
+    lineItems: { description: string; quantity: number; unitPrice: number }[];
+    tags?: string;
+    total: number;
+  }) => {
+    setIsSubmitting(true);
+    // Simulate API call
+    await new Promise((r) => setTimeout(r, 1200));
+
+    const vendor = mockVendors.find((v) => v.id === data.vendorId);
+    const invNumber = `INV-2026-${String(invoices.length + 1).padStart(3, '0')}`;
+    const invId = 'inv-' + generateId();
+
+    const newInvoice: Invoice = {
+      id: invId,
+      number: invNumber,
+      vendor: vendor?.name || 'Unknown',
+      vendorId: data.vendorId,
+      status: 'draft',
+      amount: data.total,
+      currency: data.currency,
+      issueDate: data.issueDate,
+      dueDate: data.dueDate,
+      description: data.description,
+      lineItems: data.lineItems.map((li, idx) => ({
+        id: `li-${generateId()}`,
+        description: li.description,
+        quantity: Number(li.quantity),
+        unitPrice: Number(li.unitPrice),
+        total: Number(li.quantity) * Number(li.unitPrice),
+      })),
+      comments: [],
+      approvalStep: 0,
+      tags: data.tags ? data.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+    };
+
+    // Add to local state AND push to the shared mock array
+    // so detail page can find it too
+    mockInvoices.unshift(newInvoice);
+    setInvoices([newInvoice, ...invoices]);
+
+    setIsSubmitting(false);
+    setShowNewInvoice(false);
+
+    // Show success message
+    setSuccessMessage(`Invoice ${invNumber} created successfully!`);
+    setTimeout(() => setSuccessMessage(''), 4000);
+  }, [invoices]);
+
   return (
     <div className="space-y-4 animate-fadeIn">
+      {/* Success toast */}
+      {successMessage && (
+        <div className="fixed top-20 right-6 z-50 animate-fadeIn">
+          <div className="flex items-center gap-2 px-4 py-3 bg-success text-white rounded-lg shadow-elevated">
+            <CheckCircle className="w-4 h-4 flex-shrink-0" />
+            <p className="text-sm font-medium">{successMessage}</p>
+            <button onClick={() => setSuccessMessage('')} className="ml-2 p-0.5 hover:bg-white/20 rounded">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Summary cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-lg border border-gray-200 p-4">
@@ -149,7 +223,11 @@ export function InvoicesPage() {
               <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
                 Export
               </Button>
-              <Button size="sm" icon={<Plus className="w-3.5 h-3.5" />}>
+              <Button
+                size="sm"
+                icon={<Plus className="w-3.5 h-3.5" />}
+                onClick={() => setShowNewInvoice(true)}
+              >
                 New Invoice
               </Button>
             </div>
@@ -273,9 +351,23 @@ export function InvoicesPage() {
 
         {/* Footer */}
         <div className="px-4 py-3 border-t border-gray-100 text-xs text-content-muted">
-          Showing {filtered.length} of {mockInvoices.length} invoices
+          Showing {filtered.length} of {invoices.length} invoices
         </div>
       </div>
+
+      {/* New Invoice Modal */}
+      <Modal
+        isOpen={showNewInvoice}
+        onClose={() => setShowNewInvoice(false)}
+        title="Create New Invoice"
+        size="xl"
+      >
+        <InvoiceForm
+          onSubmit={handleCreateInvoice}
+          onCancel={() => setShowNewInvoice(false)}
+          isSubmitting={isSubmitting}
+        />
+      </Modal>
     </div>
   );
 }
