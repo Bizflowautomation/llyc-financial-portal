@@ -2,56 +2,155 @@
 
 ## Project Overview
 - **Name**: LLYC Client Portal
-- **Goal**: Enterprise-grade client portal for LLYC's automated accounting system, enabling clients to access financial data and interact with AI-powered accounting agents
-- **Stack**: Hono + TypeScript + Cloudflare Pages + Tailwind CSS + Chart.js
-
-## Features
-
-### Completed
-- **Authentication System**: Login page with LLYC branding, email/password validation, loading states, error handling
-- **Dashboard Overview**: Key metrics cards (Outstanding Balance, Pending Approval, Recent Payments, Next Payment Due, Cash Flow Status), activity feed, cash flow bar chart, quick actions, latest invoices preview
-- **Invoice Management**: Sortable data table with advanced filtering (status, search), status badges (Draft/Pending/Approved/Paid/Overdue/Disputed), invoice detail view with line items, approval workflow, AI insights, comments, related documents
-- **Document Management**: Drag-and-drop upload with progress simulation, grid/list view toggle, category filtering, AI processing status indicators
-- **Financial Reporting**: Summary cards (Revenue, Expenses, Net Income, Profit Margin), Cash Flow trends (line chart), Expense breakdown (donut chart), Revenue by client (stacked bar chart), Budget vs Actual (horizontal bar chart), pre-built report tiles, scheduled report delivery
-- **Settings**: Profile management, notification preferences, security settings (2FA, sessions), AI agent configuration
-- **Responsive Design**: Mobile-first with collapsible sidebar navigation
-- **Notification System**: Real-time notification dropdown with badges
-
-### Design System
-- Deep Navy (#1E293B) + Accent Red (#DC2626) color scheme
-- Inter font for UI, JetBrains Mono for financial data
-- Smooth animations and transitions
-- Card-based modular layout
+- **Goal**: Enterprise-grade financial management portal with invoice tracking, document management, financial reporting, and AI-powered automation
+- **Stack**: React 18 + TypeScript + Tailwind CSS + Hono + Cloudflare Pages
+- **Demo**: `client@llyc.net` / `Portal2026!`
 
 ## URLs
-- **Login**: `/` or `/login`
-- **Dashboard**: `/dashboard`
-- **Invoices**: `/invoices`
-- **Invoice Detail**: `/invoices/:id`
-- **Documents**: `/documents`
-- **Reports**: `/reports`
-- **Settings**: `/settings`
+- **Sandbox**: https://3000-ih3rhgbti7usduvi7htrb-2e1b9533.sandbox.novita.ai
+- **Login**: /login
+- **Dashboard**: /dashboard
+- **Invoices**: /invoices
+- **Invoice Detail**: /invoices/:id
+- **Documents**: /documents
+- **Reports**: /reports
+- **Settings**: /settings
+- **API Health**: /api/health
 
-### API Endpoints
-- `POST /api/auth/login` — Authentication (email: `client@llyc.net`, password: `Portal2026!`)
-- `GET /api/dashboard/metrics` — Dashboard metrics
-- `GET /api/dashboard/activity` — Activity feed
-- `GET /api/dashboard/cashflow` — Cash flow chart data
-- `GET /api/invoices` — List invoices (query: `?status=`, `?search=`)
-- `GET /api/invoices/:id` — Invoice detail with line items, comments, approval history
-- `POST /api/invoices/:id/approve` — Approve invoice
-- `POST /api/invoices/:id/reject` — Reject invoice
-- `GET /api/documents` — List documents (query: `?category=`)
-- `POST /api/documents/upload` — Upload document
-- `GET /api/reports/summary` — Report summary
-- `GET /api/reports/cashflow-chart` — Cash flow chart data
-- `GET /api/reports/expenses-chart` — Expense breakdown data
-- `GET /api/reports/revenue-chart` — Revenue by client data
-- `GET /api/reports/budget-chart` — Budget vs actual data
-- `GET /api/notifications` — User notifications
+## Completed Features
+
+### Authentication (`/login`)
+- Centered login card with email/password fields
+- Form validation with Zod + React Hook Form
+- Show/hide password toggle
+- Remember me checkbox, forgot password link
+- Loading spinner during authentication
+- Error message display for invalid credentials
+- SSO buttons (Google, Microsoft)
+- Mobile-first responsive layout
+- Auth guard redirecting unauthenticated users
+
+### Dashboard (`/dashboard`)
+- 5 KPI metric cards (Outstanding Balance, Pending Approvals, Recent Payments, Next Due, Cash Flow)
+- Interactive Cash Flow bar chart (Recharts)
+- Quick Actions grid (6 actions)
+- Activity feed (last 10 events with icons and timestamps)
+- Recent invoices preview with status badges
+- Staggered animation on load
+
+### Invoice Management (`/invoices`, `/invoices/:id`)
+- Sortable data table (number, vendor, date, amount, status)
+- 7-state status badges (Draft, Pending, Approved, Paid, Overdue, Disputed, Cancelled)
+- Live search, status filter pills, vendor dropdown, date range picker
+- Summary stat cards (total, value, pending, overdue)
+- Export button
+- **Detail view** (`/invoices/:id`):
+  - Split layout with header, line items table, totals
+  - PDF preview placeholder
+  - Comment thread with add-comment input
+  - 5-step approval workflow stepper
+  - AI Insights panel (PO match, vendor verification, payment terms)
+  - Related documents sidebar
+  - Tags display
+
+### Document Management (`/documents`)
+- Drag-and-drop upload zone with progress simulation
+- AI processing status indicators (Queued, Processing, Complete, Failed)
+- Grid / List view toggle
+- 7 category filters (All, Invoices, Receipts, Contracts, W-9s, Tax, Reports, Other)
+- Bulk selection with select-all, download, and delete actions
+- File type icons (PDF, Image, Spreadsheet, Generic)
+- Hover overlay with preview and download buttons
+
+### Financial Reporting (`/reports`)
+- 4 interactive charts (Cash Flow bars, Expense donut, Revenue vs Target bars, Budget vs Actual horizontal bars)
+- 4 summary metric cards (Revenue, Expenses, Net Income, Profit Margin)
+- Tab navigation: Interactive Charts, Report Library, Scheduled Reports
+- Pre-built report tiles (P&L, Cash Flow, AR Aging, AP Aging) with generate/download actions
+- Scheduled report management (create, pause/resume, delete)
+
+### Settings (`/settings`)
+- **Profile**: Avatar, name, email, company, role fields
+- **Notifications**: 5 toggles (Invoice Updates, Payment Alerts, Document Uploads, Approval Requests, System Updates)
+- **Security**: Password change form, 2FA enable/disable, Active sessions with revoke
+- **AI Agent**: Auto-approve threshold slider, auto-categorize toggle, duplicate detection toggle
+
+### Layout & Navigation
+- Collapsible sidebar with nav items and logo
+- Mobile: hamburger menu with slide-out overlay
+- Desktop: persistent sidebar with collapse/expand
+- Sticky header with global search, notification dropdown (5 items, mark all read), user profile dropdown
+- Responsive breakpoints: Mobile (<768px), Tablet (768-1023px), Desktop (1024px+)
+
+### Design System
+- **Colors**: Deep Navy #1E293B, Accent Red #DC2626, Background #F8FAFC, Text #334155, Success #059669, Warning #D97706
+- **Typography**: Inter for UI, JetBrains Mono for data values
+- **Shadows**: card, card-hover, elevated, modal
+- **Animations**: fadeIn, slideIn, pulseDot, shimmer
+- **Components**: Card-based layout, status badges, toggle switches, skeleton loading states
+
+## Data Architecture
+- **Mock Data**: All data served client-side from `src/data/mock.ts`
+- **State**: Zustand stores for auth and app state
+- **API**: Hono server endpoints at `/api/*` (health, auth, invoices, documents, reports)
+- **Forms**: React Hook Form + Zod validation
+
+## File Structure
+```
+src/
+  App.tsx                  # Main app with React Router
+  main.tsx                 # Entry point
+  index.css                # Tailwind base styles
+  types/index.ts           # TypeScript interfaces
+  utils/index.ts           # Helpers (cn, formatCurrency, etc.)
+  data/mock.ts             # Mock data for all entities
+  store/
+    authStore.ts           # Auth state (Zustand)
+    appStore.ts            # Sidebar/notifications state
+  services/
+    api.ts                 # Fetch wrapper
+    authService.ts         # Auth API
+    invoiceService.ts      # Invoice API with filtering
+    documentService.ts     # Document upload/list
+    reportService.ts       # Reports/charts data
+  hooks/index.ts           # useMediaQuery, useDebounce, etc.
+  components/
+    ui/
+      Button.tsx           # Variants: primary, secondary, ghost, danger, outline
+      Modal.tsx            # Overlay modal with ESC/click-outside
+      StatusBadge.tsx      # Invoice status badges
+      Skeleton.tsx         # Loading skeletons
+      MetricCard.tsx       # KPI metric cards
+      ActivityFeed.tsx     # Activity timeline
+      QuickActions.tsx     # Action grid
+      EmptyState.tsx       # Empty state placeholder
+    layout/
+      Sidebar.tsx          # Collapsible navigation
+      Header.tsx           # Top bar with search/notifications
+      Layout.tsx           # Auth-guarded layout wrapper
+    forms/
+      FileUpload.tsx       # Drag-and-drop uploader
+      DateRangePicker.tsx  # Dual date inputs
+    charts/
+      CashFlowChart.tsx    # Grouped bar chart
+      ExpenseDonutChart.tsx # Donut/pie chart
+      RevenueBarChart.tsx  # Stacked bar chart
+      BudgetComparisonChart.tsx # Horizontal bar chart
+  pages/
+    LoginPage.tsx
+    DashboardPage.tsx
+    InvoicesPage.tsx
+    InvoiceDetailPage.tsx
+    DocumentsPage.tsx
+    ReportsPage.tsx
+    SettingsPage.tsx
+  server/
+    index.ts               # Hono API endpoints
+```
 
 ## Deployment
 - **Platform**: Cloudflare Pages
-- **Status**: Development
-- **Tech Stack**: Hono + TypeScript + Tailwind CSS (CDN) + Chart.js
+- **Status**: Running locally in sandbox
+- **Build**: `npm run build` (Vite client + Hono server)
+- **Dev**: `pm2 start ecosystem.config.cjs`
 - **Last Updated**: 2026-02-17
