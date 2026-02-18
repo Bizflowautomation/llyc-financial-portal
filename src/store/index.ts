@@ -1,15 +1,23 @@
+// ============================================================
+// Auth & UI Stores – Supabase-powered
+// ============================================================
 import { create } from 'zustand';
-import type { Profile, Notification } from '@/types';
+import type { User, Notification } from '@/types';
 import { authService } from '@/services/authService';
+import { supabase } from '@/lib/supabase';
+
+// ── Auth Store ──
 
 interface AuthState {
-  user: Profile | null;
+  user: User | null;
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  error: string | null;
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
-  initialize: () => void;
+  initialize: () => Promise<void>;
+  clearError: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -17,30 +25,60 @@ export const useAuthStore = create<AuthState>((set) => ({
   token: null,
   isAuthenticated: false,
   isLoading: true,
+  error: null,
 
-  initialize: () => {
-    const session = authService.getSession();
-    if (session) {
-      set({ user: session.user, token: session.token, isAuthenticated: true, isLoading: false });
-    } else {
+  initialize: async () => {
+    try {
+      const session = await authService.getSession();
+      if (session) {
+        set({
+          user: session.user,
+          token: session.token,
+          isAuthenticated: true,
+          isLoading: false,
+        });
+      } else {
+        set({ isLoading: false });
+      }
+    } catch {
       set({ isLoading: false });
     }
   },
 
   login: async (email, password) => {
-    const res = await authService.login(email, password);
-    if (res.success && res.user && res.token) {
-      authService.saveSession(res.token, res.user);
-      set({ user: res.user as Profile, token: res.token, isAuthenticated: true });
-      return true;
+    set({ isLoading: true, error: null });
+    try {
+      const result = await authService.login(email, password);
+      if (result.success && result.user && result.token) {
+        set({
+          user: result.user,
+          token: result.token,
+          isAuthenticated: true,
+          isLoading: false,
+          error: null,
+        });
+        return true;
+      }
+      set({
+        isLoading: false,
+        error: result.error || 'Invalid email or password',
+      });
+      return false;
+    } catch (err: any) {
+      set({
+        isLoading: false,
+        error: err.message || 'Login failed',
+      });
+      return false;
     }
-    return false;
   },
 
-  logout: () => {
-    authService.clearSession();
-    set({ user: null, token: null, isAuthenticated: false });
+  logout: async () => {
+    await authService.logout();
+    set({ user: null, token: null, isAuthenticated: false, error: null });
   },
+
+  clearError: () => set({ error: null }),
 }));
 
 // ── UI Store ──
@@ -48,25 +86,15 @@ export const useAuthStore = create<AuthState>((set) => ({
 interface UIState {
   sidebarOpen: boolean;
   sidebarCollapsed: boolean;
-  notifications: Notification[];
-  notifOpen: boolean;
   toggleSidebar: () => void;
-  setSidebarOpen: (open: boolean) => void;
-  toggleSidebarCollapsed: () => void;
-  setNotifications: (n: Notification[]) => void;
-  toggleNotifPanel: () => void;
-  closeNotifPanel: () => void;
+  toggleSidebarCollapse: () => void;
+  setSidebarOpen: (v: boolean) => void;
 }
 
 export const useUIStore = create<UIState>((set) => ({
   sidebarOpen: false,
   sidebarCollapsed: false,
-  notifications: [],
-  notifOpen: false,
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
-  toggleSidebarCollapsed: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
-  setNotifications: (notifications) => set({ notifications }),
-  toggleNotifPanel: () => set((s) => ({ notifOpen: !s.notifOpen })),
-  closeNotifPanel: () => set({ notifOpen: false }),
+  toggleSidebarCollapse: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  setSidebarOpen: (v) => set({ sidebarOpen: v }),
 }));

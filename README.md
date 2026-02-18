@@ -2,155 +2,185 @@
 
 ## Project Overview
 - **Name**: LLYC Client Portal
-- **Goal**: Enterprise-grade financial management portal with invoice tracking, document management, financial reporting, and AI-powered automation
-- **Stack**: React 18 + TypeScript + Tailwind CSS + Hono + Cloudflare Pages
-- **Demo**: `client@llyc.net` / `Portal2026!`
+- **Goal**: Enterprise financial management portal with invoice tracking, document management, reporting dashboards, and AI-powered insights
+- **Tech Stack**: React 18 + TypeScript + TailwindCSS + Hono + Supabase + Cloudflare Pages
+- **Design System**: Navy (#1E293B) + Red (#DC2626) brand palette, Inter + JetBrains Mono fonts
 
-## URLs
-- **Sandbox**: https://3000-ih3rhgbti7usduvi7htrb-2e1b9533.sandbox.novita.ai
-- **Login**: /login
-- **Dashboard**: /dashboard
-- **Invoices**: /invoices
-- **Invoice Detail**: /invoices/:id
-- **Documents**: /documents
-- **Reports**: /reports
-- **Settings**: /settings
-- **API Health**: /api/health
+## Live URLs
+- **Sandbox Preview**: Available via `pm2 start ecosystem.config.cjs` on port 3000
+- **API Health**: `/api/health`
 
 ## Completed Features
 
-### Authentication (`/login`)
-- Centered login card with email/password fields
-- Form validation with Zod + React Hook Form
-- Show/hide password toggle
-- Remember me checkbox, forgot password link
-- Loading spinner during authentication
-- Error message display for invalid credentials
-- SSO buttons (Google, Microsoft)
-- Mobile-first responsive layout
-- Auth guard redirecting unauthenticated users
+### Authentication (Supabase Auth)
+- Email/password sign-in via Supabase Auth
+- Session persistence and auto-refresh
+- Protected routes with auth guard
+- Login page with SSO buttons (Google, Microsoft - UI ready)
+- Password reset support
 
 ### Dashboard (`/dashboard`)
-- 5 KPI metric cards (Outstanding Balance, Pending Approvals, Recent Payments, Next Due, Cash Flow)
-- Interactive Cash Flow bar chart (Recharts)
-- Quick Actions grid (6 actions)
-- Activity feed (last 10 events with icons and timestamps)
-- Recent invoices preview with status badges
-- Staggered animation on load
+- Real-time metrics from Supabase: Outstanding Balance, Pending Approvals, Recent Payments, Next Due, Cash Flow
+- Cash Flow bar chart (Recharts) with 6-month data from transactions table
+- Activity feed from `activity_log` table
+- Quick action buttons
+- Recent invoices list
 
-### Invoice Management (`/invoices`, `/invoices/:id`)
-- Sortable data table (number, vendor, date, amount, status)
-- 7-state status badges (Draft, Pending, Approved, Paid, Overdue, Disputed, Cancelled)
-- Live search, status filter pills, vendor dropdown, date range picker
-- Summary stat cards (total, value, pending, overdue)
-- Export button
-- **Detail view** (`/invoices/:id`):
-  - Split layout with header, line items table, totals
-  - PDF preview placeholder
-  - Comment thread with add-comment input
-  - 5-step approval workflow stepper
-  - AI Insights panel (PO match, vendor verification, payment terms)
-  - Related documents sidebar
+### Invoices (`/invoices`, `/invoices/:id`)
+- Full invoice list with sortable columns (number, vendor, date, amount, status)
+- Status filter pills: All, Draft, Pending, Approved, Paid, Overdue, Disputed
+- Search by invoice number/description
+- Advanced filters: vendor, date range, amount range
+- Create new invoice modal with line items, Zod validation
+- Invoice detail page with:
+  - Line items table
+  - Approval workflow visualization (5-step)
+  - Comments section with add-comment support
+  - AI Insights panel (placeholder)
   - Tags display
+  - Approve/Reject actions
 
-### Document Management (`/documents`)
-- Drag-and-drop upload zone with progress simulation
-- AI processing status indicators (Queued, Processing, Complete, Failed)
-- Grid / List view toggle
-- 7 category filters (All, Invoices, Receipts, Contracts, W-9s, Tax, Reports, Other)
-- Bulk selection with select-all, download, and delete actions
-- File type icons (PDF, Image, Spreadsheet, Generic)
-- Hover overlay with preview and download buttons
+### Documents (`/documents`)
+- File upload via Supabase Storage with drag-and-drop
+- Grid and list view toggle
+- Category filters: Invoices, Receipts, Contracts, W-9s, Tax, Reports, Other
+- AI status badges (Queued, Processing, Ready, Failed)
+- Bulk select and delete
+- Search by document name
 
-### Financial Reporting (`/reports`)
-- 4 interactive charts (Cash Flow bars, Expense donut, Revenue vs Target bars, Budget vs Actual horizontal bars)
-- 4 summary metric cards (Revenue, Expenses, Net Income, Profit Margin)
-- Tab navigation: Interactive Charts, Report Library, Scheduled Reports
-- Pre-built report tiles (P&L, Cash Flow, AR Aging, AP Aging) with generate/download actions
-- Scheduled report management (create, pause/resume, delete)
+### Reports (`/reports`)
+- Summary metrics: Total Revenue, Total Expenses, Net Income, Profit Margin
+- Interactive Charts tab:
+  - Cash Flow Overview (bar chart)
+  - Expense Breakdown (donut chart)
+  - Revenue vs Target (bar chart)
+  - Budget vs Actual (horizontal bar chart)
+- Report Library tab: P&L, Cash Flow, AR Aging, AP Aging
+- Scheduled Reports tab with active/pause controls
 
 ### Settings (`/settings`)
-- **Profile**: Avatar, name, email, company, role fields
-- **Notifications**: 5 toggles (Invoice Updates, Payment Alerts, Document Uploads, Approval Requests, System Updates)
-- **Security**: Password change form, 2FA enable/disable, Active sessions with revoke
-- **AI Agent**: Auto-approve threshold slider, auto-categorize toggle, duplicate detection toggle
+- Profile management (name, email, company, avatar)
+- Notification preferences (5 toggles)
+- Security: Password change via Supabase Auth
+- AI Agent configuration: auto-approve threshold slider, auto-categorize, duplicate detection
 
-### Layout & Navigation
-- Collapsible sidebar with nav items and logo
-- Mobile: hamburger menu with slide-out overlay
-- Desktop: persistent sidebar with collapse/expand
-- Sticky header with global search, notification dropdown (5 items, mark all read), user profile dropdown
-- Responsive breakpoints: Mobile (<768px), Tablet (768-1023px), Desktop (1024px+)
+### Real-time Subscriptions
+- Invoice changes -> invalidate invoice + dashboard queries
+- Document changes -> invalidate document queries
+- Notification inserts -> invalidate notification queries
+- Activity log inserts -> invalidate dashboard activity
 
-### Design System
-- **Colors**: Deep Navy #1E293B, Accent Red #DC2626, Background #F8FAFC, Text #334155, Success #059669, Warning #D97706
-- **Typography**: Inter for UI, JetBrains Mono for data values
-- **Shadows**: card, card-hover, elevated, modal
-- **Animations**: fadeIn, slideIn, pulseDot, shimmer
-- **Components**: Card-based layout, status badges, toggle switches, skeleton loading states
+### UI Components
+- Button, Modal, StatusBadge, MetricCard, ActivityFeed, QuickActions, Skeleton, EmptyState, ErrorBoundary
+- DateRangePicker, FileUpload, InvoiceForm
+- Responsive Sidebar (collapsible, mobile overlay)
+- Header with notification dropdown + profile menu
 
 ## Data Architecture
-- **Mock Data**: All data served client-side from `src/data/mock.ts`
-- **State**: Zustand stores for auth and app state
-- **API**: Hono server endpoints at `/api/*` (health, auth, invoices, documents, reports)
-- **Forms**: React Hook Form + Zod validation
 
-## File Structure
+### Supabase Services Used
+- **Supabase Auth**: Email/password authentication, session management
+- **Supabase Database (PostgreSQL)**: All relational data
+- **Supabase Storage**: Document file uploads (`documents` bucket)
+- **Supabase Realtime**: Live subscriptions on invoices, documents, notifications, activity_log
+
+### Database Tables (defined in `supabase/schema.sql`)
+- `profiles` - User profiles linked to auth.users
+- `vendors` - Vendor directory
+- `customers` - Customer directory
+- `invoices` - Invoice records with status workflow
+- `invoice_line_items` - Line items per invoice
+- `invoice_comments` - Comments on invoices
+- `documents` - Document metadata (linked to Storage)
+- `transactions` - Payment/financial transactions
+- `activity_log` - Audit trail for all actions
+- `notifications` - User notifications
+- `user_settings` - Per-user preferences
+
+### Environment Variables
+```
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-anon-key
+```
+
+Server-side (`.dev.vars`):
+```
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+```
+
+## Setup Instructions
+
+### 1. Supabase Setup
+1. Create a Supabase project at https://supabase.com
+2. Run the SQL from `supabase/schema.sql` in the Supabase SQL Editor
+3. (Optional) Run `supabase/seed.sql` for test data
+4. Enable Realtime for tables: `invoices`, `documents`, `notifications`, `activity_log`
+5. Create a Storage bucket named `documents`
+
+### 2. Environment Variables
+Create `.env` in project root:
+```
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-anon-key
+```
+
+### 3. Local Development
+```bash
+npm install
+npm run build
+pm2 start ecosystem.config.cjs
+# Open http://localhost:3000
+```
+
+### 4. Deploy to Cloudflare Pages
+```bash
+npm run build
+npx wrangler pages deploy dist --project-name llyc-portal
+```
+
+## Project Structure
 ```
 src/
-  App.tsx                  # Main app with React Router
-  main.tsx                 # Entry point
-  index.css                # Tailwind base styles
-  types/index.ts           # TypeScript interfaces
-  utils/index.ts           # Helpers (cn, formatCurrency, etc.)
-  data/mock.ts             # Mock data for all entities
-  store/
-    authStore.ts           # Auth state (Zustand)
-    appStore.ts            # Sidebar/notifications state
+  App.tsx                    # Routes + Auth + Realtime providers
+  main.tsx                   # React entry point
+  lib/supabase.ts            # Supabase client singleton
+  types/index.ts             # TypeScript type definitions
+  types/supabase.ts          # Supabase database types
+  store/index.ts             # Zustand auth + UI stores
+  store/authStore.ts         # Re-export
+  store/appStore.ts          # Re-export
   services/
-    api.ts                 # Fetch wrapper
-    authService.ts         # Auth API
-    invoiceService.ts      # Invoice API with filtering
-    documentService.ts     # Document upload/list
-    reportService.ts       # Reports/charts data
-  hooks/index.ts           # useMediaQuery, useDebounce, etc.
-  components/
-    ui/
-      Button.tsx           # Variants: primary, secondary, ghost, danger, outline
-      Modal.tsx            # Overlay modal with ESC/click-outside
-      StatusBadge.tsx      # Invoice status badges
-      Skeleton.tsx         # Loading skeletons
-      MetricCard.tsx       # KPI metric cards
-      ActivityFeed.tsx     # Activity timeline
-      QuickActions.tsx     # Action grid
-      EmptyState.tsx       # Empty state placeholder
-    layout/
-      Sidebar.tsx          # Collapsible navigation
-      Header.tsx           # Top bar with search/notifications
-      Layout.tsx           # Auth-guarded layout wrapper
-    forms/
-      FileUpload.tsx       # Drag-and-drop uploader
-      DateRangePicker.tsx  # Dual date inputs
-    charts/
-      CashFlowChart.tsx    # Grouped bar chart
-      ExpenseDonutChart.tsx # Donut/pie chart
-      RevenueBarChart.tsx  # Stacked bar chart
-      BudgetComparisonChart.tsx # Horizontal bar chart
+    api.ts                   # Generic fetch wrapper
+    authService.ts           # Supabase Auth operations
+    invoiceService.ts        # Invoice CRUD via Supabase
+    documentService.ts       # Document CRUD + Storage
+    reportService.ts         # Dashboard metrics + charts
+    notificationService.ts   # Notification CRUD
+    settingsService.ts       # User settings CRUD
+  hooks/
+    index.ts                 # Media query, debounce, localStorage
+    useApi.ts                # TanStack Query hooks for all services
+    useRealtime.ts           # Supabase Realtime subscriptions
   pages/
-    LoginPage.tsx
-    DashboardPage.tsx
-    InvoicesPage.tsx
-    InvoiceDetailPage.tsx
-    DocumentsPage.tsx
-    ReportsPage.tsx
-    SettingsPage.tsx
+    LoginPage.tsx            # Auth page
+    DashboardPage.tsx        # Main dashboard
+    InvoicesPage.tsx          # Invoice list
+    InvoiceDetailPage.tsx    # Invoice detail
+    DocumentsPage.tsx        # Document management
+    ReportsPage.tsx          # Reports + charts
+    SettingsPage.tsx         # User settings
+  components/
+    layout/ (Sidebar, Header, Layout)
+    ui/ (Button, Modal, StatusBadge, MetricCard, etc.)
+    charts/ (CashFlowChart, ExpenseDonutChart, RevenueBarChart, BudgetComparisonChart)
+    forms/ (InvoiceForm, DateRangePicker, FileUpload)
   server/
-    index.ts               # Hono API endpoints
+    index.ts                 # Hono server (API health check)
 ```
 
 ## Deployment
 - **Platform**: Cloudflare Pages
-- **Status**: Running locally in sandbox
-- **Build**: `npm run build` (Vite client + Hono server)
-- **Dev**: `pm2 start ecosystem.config.cjs`
-- **Last Updated**: 2026-02-17
+- **Status**: Ready for deployment
+- **Last Updated**: 2026-02-18

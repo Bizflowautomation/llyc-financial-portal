@@ -3,7 +3,7 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button } from '@/components/ui/Button';
-import { mockVendors } from '@/data/mock';
+
 import { formatCurrency, generateId } from '@/utils';
 import { Plus, Trash2, AlertCircle, Receipt } from 'lucide-react';
 
@@ -31,10 +31,11 @@ type InvoiceFormValues = z.infer<typeof invoiceFormSchema>;
 interface InvoiceFormProps {
   onSubmit: (data: InvoiceFormValues & { total: number }) => void;
   onCancel: () => void;
+  vendors?: { id: string; name: string }[];
   isSubmitting?: boolean;
 }
 
-export function InvoiceForm({ onSubmit, onCancel, isSubmitting }: InvoiceFormProps) {
+export function InvoiceForm({ onSubmit, onCancel, vendors = [], isSubmitting }: InvoiceFormProps) {
   const {
     register,
     handleSubmit,
@@ -91,7 +92,7 @@ export function InvoiceForm({ onSubmit, onCancel, isSubmitting }: InvoiceFormPro
             className={inputClass(!!errors.vendorId)}
           >
             <option value="">Select a vendor...</option>
-            {mockVendors.map((v) => (
+            {vendors.map((v) => (
               <option key={v.id} value={v.id}>{v.name}</option>
             ))}
           </select>

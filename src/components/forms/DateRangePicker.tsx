@@ -4,12 +4,11 @@ import { Calendar } from 'lucide-react';
 interface DateRangePickerProps {
   from: string;
   to: string;
-  onFromChange: (v: string) => void;
-  onToChange: (v: string) => void;
+  onChange: (from: string, to: string) => void;
   className?: string;
 }
 
-export function DateRangePicker({ from, to, onFromChange, onToChange, className }: DateRangePickerProps) {
+export function DateRangePicker({ from, to, onChange, className }: DateRangePickerProps) {
   return (
     <div className={`flex items-center gap-2 ${className || ''}`}>
       <div className="relative flex-1">
@@ -17,7 +16,7 @@ export function DateRangePicker({ from, to, onFromChange, onToChange, className 
         <input
           type="date"
           value={from}
-          onChange={(e) => onFromChange(e.target.value)}
+          onChange={(e) => onChange(e.target.value, to)}
           className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
           aria-label="Start date"
         />
@@ -28,7 +27,7 @@ export function DateRangePicker({ from, to, onFromChange, onToChange, className 
         <input
           type="date"
           value={to}
-          onChange={(e) => onToChange(e.target.value)}
+          onChange={(e) => onChange(from, e.target.value)}
           className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
           aria-label="End date"
         />

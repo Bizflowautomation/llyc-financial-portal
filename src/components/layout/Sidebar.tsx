@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/utils';
-import { useAppStore } from '@/store/appStore';
+import { useUIStore } from '@/store/index';
 import { useIsMobile } from '@/hooks';
 import {
   LayoutDashboard,
@@ -24,7 +24,7 @@ const navItems = [
 ];
 
 export function Sidebar() {
-  const { sidebarOpen, sidebarCollapsed, toggleSidebarCollapse, setSidebarOpen } = useAppStore();
+  const { sidebarOpen, sidebarCollapsed, toggleSidebarCollapse, setSidebarOpen } = useUIStore();
   const isMobile = useIsMobile();
   const location = useLocation();
 

@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { FileUpload } from '@/components/forms/FileUpload';
 import { Button } from '@/components/ui/Button';
-import { mockDocuments } from '@/data/mock';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useDocuments, useDeleteDocument, useUploadDocument } from '@/hooks/useApi';
 import { formatFileSize, formatDate, cn } from '@/utils';
 import type { DocumentCategory } from '@/types';
 import {
-  Grid3X3, List, Search, Filter, FileText, Image, FileSpreadsheet,
+  Grid3X3, List, Search, FileText, Image, FileSpreadsheet,
   File, Download, Trash2, CheckCircle, Loader2, AlertCircle,
   FolderOpen, Eye, MoreVertical, Sparkles,
 } from 'lucide-react';
@@ -27,15 +28,18 @@ export function DocumentsPage() {
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
+  const { data: documents = [], isLoading } = useDocuments(category !== 'all' ? category : undefined);
+  const deleteMutation = useDeleteDocument();
+  const uploadMutation = useUploadDocument();
+
   const filtered = useMemo(() => {
-    let result = [...mockDocuments];
-    if (category !== 'all') result = result.filter((d) => d.category === category);
+    let result = [...documents];
     if (search) {
       const q = search.toLowerCase();
       result = result.filter((d) => d.name.toLowerCase().includes(q));
     }
     return result;
-  }, [category, search]);
+  }, [documents, search]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -51,6 +55,17 @@ export function DocumentsPage() {
     } else {
       setSelectedIds(new Set(filtered.map((d) => d.id)));
     }
+  };
+
+  const handleDeleteSelected = () => {
+    selectedIds.forEach((id) => deleteMutation.mutate(id));
+    setSelectedIds(new Set());
+  };
+
+  const handleUpload = (files: File[]) => {
+    files.forEach((file) => {
+      uploadMutation.mutate({ file, category: category !== 'all' ? category : 'other' });
+    });
   };
 
   const getDocIcon = (type: string) => {
@@ -82,7 +97,7 @@ export function DocumentsPage() {
       {/* Upload area */}
       <div className="bg-white rounded-lg border border-gray-200 shadow-card p-5">
         <h3 className="text-sm font-semibold text-content-primary mb-3">Upload Documents</h3>
-        <FileUpload />
+        <FileUpload onUpload={handleUpload} />
       </div>
 
       {/* Toolbar */}
@@ -105,7 +120,7 @@ export function DocumentsPage() {
                   <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
                     Download ({selectedIds.size})
                   </Button>
-                  <Button variant="danger" size="sm" icon={<Trash2 className="w-3.5 h-3.5" />}>
+                  <Button variant="danger" size="sm" icon={<Trash2 className="w-3.5 h-3.5" />} onClick={handleDeleteSelected}>
                     Delete ({selectedIds.size})
                   </Button>
                 </>
@@ -149,8 +164,14 @@ export function DocumentsPage() {
           </div>
         </div>
 
-        {/* Grid View */}
-        {view === 'grid' ? (
+        {/* Content */}
+        {isLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 p-4 pt-0">
+            {[...Array(10)].map((_, i) => (
+              <Skeleton key={i} className="aspect-square rounded-lg" />
+            ))}
+          </div>
+        ) : view === 'grid' ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 p-4 pt-0">
             {filtered.map((doc) => (
               <div
@@ -160,7 +181,6 @@ export function DocumentsPage() {
                   selectedIds.has(doc.id) ? 'border-brand-red ring-2 ring-brand-red/20' : 'border-gray-200'
                 )}
               >
-                {/* Select checkbox */}
                 <div className="absolute top-2 left-2 z-10">
                   <input
                     type="checkbox"
@@ -169,11 +189,8 @@ export function DocumentsPage() {
                     className="w-4 h-4 rounded border-gray-300 text-brand-red focus:ring-brand-red/20"
                   />
                 </div>
-
-                {/* Thumbnail */}
                 <div className="aspect-square bg-gray-50 flex items-center justify-center p-4 relative">
                   {getDocIcon(doc.type)}
-                  {/* Actions overlay */}
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
                     <div className="flex gap-1">
                       <button className="p-2 bg-white rounded-lg shadow-sm hover:bg-gray-50" aria-label="Preview">
@@ -185,8 +202,6 @@ export function DocumentsPage() {
                     </div>
                   </div>
                 </div>
-
-                {/* Info */}
                 <div className="p-3 border-t border-gray-100">
                   <p className="text-sm font-medium text-content-primary truncate">{doc.name}</p>
                   <div className="flex items-center justify-between mt-1">
@@ -198,7 +213,6 @@ export function DocumentsPage() {
             ))}
           </div>
         ) : (
-          /* List View */
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -257,8 +271,14 @@ export function DocumentsPage() {
           </div>
         )}
 
+        {filtered.length === 0 && !isLoading && (
+          <div className="py-12 text-center">
+            <p className="text-sm text-content-muted">No documents found</p>
+          </div>
+        )}
+
         <div className="px-4 py-3 border-t border-gray-100 text-xs text-content-muted">
-          Showing {filtered.length} of {mockDocuments.length} documents
+          Showing {filtered.length} document{filtered.length !== 1 ? 's' : ''}
         </div>
       </div>
     </div>

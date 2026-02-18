@@ -35,8 +35,10 @@ export function LoginPage() {
 
   const onSubmit = async (data: LoginForm) => {
     clearError();
-    await login(data.email, data.password);
-    navigate('/dashboard');
+    const success = await login(data.email, data.password);
+    if (success) {
+      navigate('/dashboard');
+    }
   };
 
   return (
@@ -175,7 +177,7 @@ export function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-xs text-content-muted mt-6">
-          Demo credentials: <span className="font-mono text-content-tertiary">client@llyc.net / Portal2026!</span>
+          Sign up with your email to get started, or use SSO.
         </p>
       </div>
     </div>

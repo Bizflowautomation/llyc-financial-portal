@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
-import { mockInvoices } from '@/data/mock';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useInvoiceDetail, useApproveInvoice, useAddComment } from '@/hooks/useApi';
 import { formatCurrency, formatDate, formatRelativeTime, cn } from '@/utils';
 import {
   ArrowLeft, Download, MessageSquare, CheckCircle, Clock,
-  FileText, Send, AlertTriangle, Sparkles, Paperclip, User,
+  FileText, Send, AlertTriangle, Sparkles, Paperclip, User, Loader2,
 } from 'lucide-react';
 
 const approvalSteps = [
@@ -20,9 +21,28 @@ const approvalSteps = [
 export function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const invoice = mockInvoices.find((i) => i.id === id);
+  const { data: invoice, isLoading } = useInvoiceDetail(id || '');
+  const approveInvoice = useApproveInvoice();
+  const addCommentMutation = useAddComment();
   const [newComment, setNewComment] = useState('');
-  const [comments, setComments] = useState(invoice?.comments || []);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 animate-fadeIn">
+        <Skeleton className="h-12 w-64 rounded-lg" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <Skeleton className="h-48 rounded-lg" />
+            <Skeleton className="h-64 rounded-lg" />
+          </div>
+          <div className="space-y-6">
+            <Skeleton className="h-48 rounded-lg" />
+            <Skeleton className="h-32 rounded-lg" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!invoice) {
     return (
@@ -36,19 +56,16 @@ export function InvoiceDetailPage() {
     );
   }
 
+  const handleApprove = () => {
+    if (id) approveInvoice.mutate(id);
+  };
+
   const addComment = () => {
-    if (!newComment.trim()) return;
-    setComments((prev) => [
-      ...prev,
-      {
-        id: 'c' + Date.now(),
-        userId: 'u1',
-        userName: 'Sarah Mitchell',
-        text: newComment,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-    setNewComment('');
+    if (!newComment.trim() || !id) return;
+    addCommentMutation.mutate(
+      { invoiceId: id, text: newComment },
+      { onSuccess: () => setNewComment('') }
+    );
   };
 
   return (
@@ -76,7 +93,12 @@ export function InvoiceDetailPage() {
             Download PDF
           </Button>
           {invoice.status === 'pending' && (
-            <Button size="sm" icon={<CheckCircle className="w-3.5 h-3.5" />}>
+            <Button
+              size="sm"
+              icon={approveInvoice.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+              onClick={handleApprove}
+              disabled={approveInvoice.isPending}
+            >
               Approve
             </Button>
           )}
@@ -146,26 +168,14 @@ export function InvoiceDetailPage() {
             </div>
           </div>
 
-          {/* Document preview placeholder */}
-          <div className="bg-white rounded-lg border border-gray-200 shadow-card p-5">
-            <h3 className="text-sm font-semibold text-content-primary mb-3">Document Preview</h3>
-            <div className="aspect-[8.5/11] bg-gray-50 rounded-lg border border-gray-200 flex items-center justify-center">
-              <div className="text-center">
-                <FileText className="w-12 h-12 text-content-muted mx-auto mb-2" />
-                <p className="text-sm text-content-tertiary">PDF Preview</p>
-                <p className="text-xs text-content-muted mt-1">{invoice.number}.pdf</p>
-              </div>
-            </div>
-          </div>
-
           {/* Comments */}
           <div className="bg-white rounded-lg border border-gray-200 shadow-card">
             <div className="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-content-tertiary" />
-              <h3 className="text-sm font-semibold text-content-primary">Comments ({comments.length})</h3>
+              <h3 className="text-sm font-semibold text-content-primary">Comments ({invoice.comments.length})</h3>
             </div>
             <div className="divide-y divide-gray-50">
-              {comments.map((c) => (
+              {invoice.comments.map((c) => (
                 <div key={c.id} className="px-5 py-3.5">
                   <div className="flex items-center gap-2 mb-1">
                     <div className="w-6 h-6 rounded-full bg-navy-700 text-white flex items-center justify-center text-[10px] font-semibold">
@@ -177,6 +187,11 @@ export function InvoiceDetailPage() {
                   <p className="text-sm text-content-secondary ml-8">{c.text}</p>
                 </div>
               ))}
+              {invoice.comments.length === 0 && (
+                <div className="px-5 py-6 text-center text-sm text-content-muted">
+                  No comments yet
+                </div>
+              )}
             </div>
             <div className="p-4 border-t border-gray-100">
               <div className="flex gap-2">
@@ -188,7 +203,12 @@ export function InvoiceDetailPage() {
                   placeholder="Add a comment..."
                   className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
                 />
-                <Button size="sm" onClick={addComment} disabled={!newComment.trim()}>
+                <Button
+                  size="sm"
+                  onClick={addComment}
+                  disabled={!newComment.trim() || addCommentMutation.isPending}
+                  loading={addCommentMutation.isPending}
+                >
                   Send
                 </Button>
               </div>
@@ -256,27 +276,6 @@ export function InvoiceDetailPage() {
                 <span>Payment terms differ from contract (Net-30 vs Net-45)</span>
               </li>
             </ul>
-          </div>
-
-          {/* Related documents */}
-          <div className="bg-white rounded-lg border border-gray-200 shadow-card p-5">
-            <h3 className="text-sm font-semibold text-content-primary mb-3">Related Documents</h3>
-            <div className="space-y-2">
-              {[
-                { name: `${invoice.number}.pdf`, type: 'Invoice' },
-                { name: `PO-${invoice.number.split('-')[2]}.pdf`, type: 'Purchase Order' },
-                { name: `Receipt-${invoice.vendorId}.pdf`, type: 'Receipt' },
-              ].map((doc) => (
-                <div key={doc.name} className="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer">
-                  <Paperclip className="w-4 h-4 text-content-muted" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-content-primary truncate">{doc.name}</p>
-                    <p className="text-xs text-content-muted">{doc.type}</p>
-                  </div>
-                  <Download className="w-3.5 h-3.5 text-content-muted" />
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Tags */}

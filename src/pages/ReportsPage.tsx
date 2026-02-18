@@ -1,49 +1,76 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { CashFlowChart } from '@/components/charts/CashFlowChart';
 import { ExpenseDonutChart } from '@/components/charts/ExpenseDonutChart';
 import { RevenueBarChart } from '@/components/charts/RevenueBarChart';
 import { BudgetComparisonChart } from '@/components/charts/BudgetComparisonChart';
 import {
-  mockCashFlowData, mockExpenseData, mockRevenueData, mockBudgetData,
-  mockReports, mockScheduledReports,
-} from '@/data/mock';
-import { formatDate, cn } from '@/utils';
+  useCashFlowChart, useExpensesChart, useRevenueChart, useBudgetChart, useReportSummary,
+} from '@/hooks/useApi';
+import { reportService } from '@/services/reportService';
+import { formatDate, formatCurrency, cn } from '@/utils';
 import {
   TrendingUp, ArrowRightLeft, Clock, Calendar, Download,
   FileText, Play, Pause, Trash2, Plus, Settings, BarChart3,
-  DollarSign, PieChart, ArrowUpRight,
+  DollarSign, PieChart, ArrowUpRight, Loader2,
 } from 'lucide-react';
 
 const reportIcons: Record<string, React.FC<{ className?: string }>> = {
   TrendingUp, ArrowRightLeft, Clock, Calendar,
 };
 
-const metricCards = [
-  { label: 'Total Revenue', value: '$565,000', change: '+12.4%', icon: DollarSign, color: 'text-success' },
-  { label: 'Total Expenses', value: '$424,000', change: '-3.2%', icon: ArrowUpRight, color: 'text-success' },
-  { label: 'Net Income', value: '$141,000', change: '+28.7%', icon: TrendingUp, color: 'text-success' },
-  { label: 'Profit Margin', value: '24.9%', change: '+4.1%', icon: PieChart, color: 'text-success' },
-];
-
 export function ReportsPage() {
   const [activeTab, setActiveTab] = useState<'charts' | 'reports' | 'scheduled'>('charts');
+
+  const { data: summary, isLoading: summaryLoading } = useReportSummary();
+  const { data: cashflowData, isLoading: cashflowLoading } = useCashFlowChart();
+  const { data: expenseData, isLoading: expenseLoading } = useExpensesChart();
+  const { data: revenueData, isLoading: revenueLoading } = useRevenueChart();
+  const { data: budgetData, isLoading: budgetLoading } = useBudgetChart();
+
+  // Static report configs (could be fetched from Supabase too)
+  const [reports] = useState(() => [
+    { id: 'r1', name: 'Profit & Loss', type: 'pl' as const, description: 'Revenue, expenses, and net income summary', icon: 'TrendingUp', lastRun: '2026-02-15T08:00:00Z' },
+    { id: 'r2', name: 'Cash Flow Statement', type: 'cashflow' as const, description: 'Operating, investing, and financing activities', icon: 'ArrowRightLeft', lastRun: '2026-02-15T08:00:00Z' },
+    { id: 'r3', name: 'AR Aging Report', type: 'ar-aging' as const, description: 'Accounts receivable by aging bucket', icon: 'Clock', lastRun: '2026-02-14T08:00:00Z' },
+    { id: 'r4', name: 'AP Aging Report', type: 'ap-aging' as const, description: 'Accounts payable by aging bucket', icon: 'Calendar', lastRun: '2026-02-14T08:00:00Z' },
+  ]);
+
+  const [scheduled] = useState(() => [
+    { id: 'sr1', name: 'Weekly Cash Flow', type: 'cashflow' as const, frequency: 'weekly' as const, nextRun: '2026-02-24', recipients: ['sarah@llyc.net', 'cfo@llyc.net'], active: true },
+    { id: 'sr2', name: 'Monthly P&L', type: 'pl' as const, frequency: 'monthly' as const, nextRun: '2026-03-01', recipients: ['sarah@llyc.net', 'board@llyc.net'], active: true },
+    { id: 'sr3', name: 'Daily AR Aging', type: 'ar-aging' as const, frequency: 'daily' as const, nextRun: '2026-02-18', recipients: ['collections@llyc.net'], active: false },
+  ]);
+
+  const metricCards = summary ? [
+    { label: 'Total Revenue', value: formatCurrency(summary.totalRevenue), change: '+12.4%', icon: DollarSign, color: 'text-success' },
+    { label: 'Total Expenses', value: formatCurrency(summary.totalExpenses), change: '-3.2%', icon: ArrowUpRight, color: 'text-success' },
+    { label: 'Net Income', value: formatCurrency(summary.netIncome), change: '+28.7%', icon: TrendingUp, color: 'text-success' },
+    { label: 'Profit Margin', value: summary.profitMargin, change: '+4.1%', icon: PieChart, color: 'text-success' },
+  ] : [];
 
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Metric summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {metricCards.map((m) => (
-          <div key={m.label} className="bg-white rounded-lg border border-gray-200 p-4 shadow-card">
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-xs text-content-tertiary font-medium">{m.label}</p>
-              <m.icon className="w-4 h-4 text-content-muted" />
+      {summaryLoading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {metricCards.map((m) => (
+            <div key={m.label} className="bg-white rounded-lg border border-gray-200 p-4 shadow-card">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs text-content-tertiary font-medium">{m.label}</p>
+                <m.icon className="w-4 h-4 text-content-muted" />
+              </div>
+              <p className="text-xl font-bold text-content-primary font-mono">{m.value}</p>
+              <p className={cn('text-xs font-medium mt-1', m.color)}>{m.change} vs last period</p>
             </div>
-            <p className="text-xl font-bold text-content-primary font-mono">{m.value}</p>
-            <p className={cn('text-xs font-medium mt-1', m.color)}>{m.change} vs last period</p>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {/* Tab navigation */}
       <div className="bg-white rounded-lg border border-gray-200 shadow-card">
@@ -70,13 +97,12 @@ export function ReportsPage() {
         </div>
 
         <div className="p-4">
-          {/* Charts tab */}
           {activeTab === 'charts' && (
             <div className="space-y-4 animate-fadeIn">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-content-primary">Financial Analytics</h3>
-                  <p className="text-xs text-content-tertiary mt-0.5">Sep 2025 – Feb 2026</p>
+                  <p className="text-xs text-content-tertiary mt-0.5">Live data from Supabase</p>
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
@@ -88,15 +114,14 @@ export function ReportsPage() {
                 </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <CashFlowChart data={mockCashFlowData} />
-                <ExpenseDonutChart data={mockExpenseData} />
-                <RevenueBarChart data={mockRevenueData} />
-                <BudgetComparisonChart data={mockBudgetData} />
+                {cashflowLoading ? <Skeleton className="h-72 rounded-lg" /> : <CashFlowChart data={cashflowData || []} />}
+                {expenseLoading ? <Skeleton className="h-72 rounded-lg" /> : <ExpenseDonutChart data={expenseData || []} />}
+                {revenueLoading ? <Skeleton className="h-72 rounded-lg" /> : <RevenueBarChart data={revenueData || []} />}
+                {budgetLoading ? <Skeleton className="h-72 rounded-lg" /> : <BudgetComparisonChart data={budgetData || []} />}
               </div>
             </div>
           )}
 
-          {/* Reports library tab */}
           {activeTab === 'reports' && (
             <div className="animate-fadeIn">
               <div className="flex items-center justify-between mb-4">
@@ -106,7 +131,7 @@ export function ReportsPage() {
                 </Button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {mockReports.map((report) => {
+                {reports.map((report) => {
                   const Icon = reportIcons[report.icon] || FileText;
                   return (
                     <div
@@ -144,7 +169,6 @@ export function ReportsPage() {
             </div>
           )}
 
-          {/* Scheduled reports tab */}
           {activeTab === 'scheduled' && (
             <div className="animate-fadeIn">
               <div className="flex items-center justify-between mb-4">
@@ -154,7 +178,7 @@ export function ReportsPage() {
                 </Button>
               </div>
               <div className="space-y-3">
-                {mockScheduledReports.map((sr) => (
+                {scheduled.map((sr) => (
                   <div
                     key={sr.id}
                     className={cn(
@@ -176,22 +200,13 @@ export function ReportsPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button
-                        className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors"
-                        aria-label={sr.active ? 'Pause' : 'Resume'}
-                      >
+                      <button className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors" aria-label={sr.active ? 'Pause' : 'Resume'}>
                         {sr.active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                       </button>
-                      <button
-                        className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors"
-                        aria-label="Settings"
-                      >
+                      <button className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors" aria-label="Settings">
                         <Settings className="w-4 h-4" />
                       </button>
-                      <button
-                        className="p-1.5 rounded-md hover:bg-red-50 text-content-muted hover:text-danger transition-colors"
-                        aria-label="Delete"
-                      >
+                      <button className="p-1.5 rounded-md hover:bg-red-50 text-content-muted hover:text-danger transition-colors" aria-label="Delete">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>

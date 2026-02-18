@@ -1,16 +1,20 @@
+// ============================================================
+// TanStack Query Hooks – wired to Supabase services
+// ============================================================
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { invoiceService } from '@/services/invoiceService';
 import { documentService } from '@/services/documentService';
 import { reportService } from '@/services/reportService';
-import { api } from '@/services/api';
-import type { DashboardMetrics, ActivityItem, CashFlowData, Notification } from '@/types';
+import { notificationService } from '@/services/notificationService';
+import { settingsService } from '@/services/settingsService';
+import type { UserSettings } from '@/types';
 
 // ── Dashboard hooks ──
 
 export function useDashboardMetrics() {
   return useQuery({
     queryKey: ['dashboard', 'metrics'],
-    queryFn: () => api.get<DashboardMetrics>('/dashboard/metrics'),
+    queryFn: () => reportService.getDashboardMetrics(),
     staleTime: 30_000,
   });
 }
@@ -18,7 +22,7 @@ export function useDashboardMetrics() {
 export function useDashboardActivity() {
   return useQuery({
     queryKey: ['dashboard', 'activity'],
-    queryFn: () => api.get<ActivityItem[]>('/dashboard/activity'),
+    queryFn: () => reportService.getActivityFeed(10),
     staleTime: 30_000,
   });
 }
@@ -26,7 +30,7 @@ export function useDashboardActivity() {
 export function useDashboardCashflow() {
   return useQuery({
     queryKey: ['dashboard', 'cashflow'],
-    queryFn: () => api.get<CashFlowData>('/dashboard/cashflow'),
+    queryFn: () => reportService.getCashFlowChart(),
     staleTime: 60_000,
   });
 }
@@ -49,12 +53,25 @@ export function useInvoiceDetail(id: string) {
   });
 }
 
+export function useCreateInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Parameters<typeof invoiceService.create>[0]) =>
+      invoiceService.create(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['invoices'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
 export function useApproveInvoice() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => invoiceService.approve(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['invoices'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 }
@@ -70,6 +87,25 @@ export function useRejectInvoice() {
   });
 }
 
+export function useAddComment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invoiceId, text }: { invoiceId: string; text: string }) =>
+      invoiceService.addComment(invoiceId, text),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['invoices', vars.invoiceId] });
+    },
+  });
+}
+
+export function useVendors() {
+  return useQuery({
+    queryKey: ['vendors'],
+    queryFn: () => invoiceService.getVendors(),
+    staleTime: 60_000,
+  });
+}
+
 // ── Document hooks ──
 
 export function useDocuments(category?: string) {
@@ -77,6 +113,27 @@ export function useDocuments(category?: string) {
     queryKey: ['documents', category],
     queryFn: () => documentService.list(category),
     staleTime: 30_000,
+  });
+}
+
+export function useUploadDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, category }: { file: File; category?: string }) =>
+      documentService.upload(file, category),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['documents'] });
+    },
+  });
+}
+
+export function useDeleteDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => documentService.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['documents'] });
+    },
   });
 }
 
@@ -127,7 +184,48 @@ export function useBudgetChart() {
 export function useNotifications() {
   return useQuery({
     queryKey: ['notifications'],
-    queryFn: () => api.get<Notification[]>('/notifications'),
+    queryFn: () => notificationService.list(),
     staleTime: 30_000,
+    refetchInterval: 60_000, // Poll every minute as backup to realtime
+  });
+}
+
+export function useMarkNotificationRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => notificationService.markRead(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => notificationService.markAllRead(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+}
+
+// ── Settings hooks ──
+
+export function useUserSettings() {
+  return useQuery({
+    queryKey: ['settings'],
+    queryFn: () => settingsService.get(),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: UserSettings) => settingsService.update(settings),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['settings'] });
+    },
   });
 }

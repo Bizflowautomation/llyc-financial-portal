@@ -2,14 +2,14 @@ import React from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { cn } from '@/utils';
 import { useAuthStore } from '@/store/authStore';
-import { useAppStore } from '@/store/appStore';
+import { useUIStore } from '@/store/index';
 import { useIsMobile } from '@/hooks';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 
 export function Layout() {
   const { isAuthenticated } = useAuthStore();
-  const { sidebarCollapsed } = useAppStore();
+  const { sidebarCollapsed } = useUIStore();
   const isMobile = useIsMobile();
 
   if (!isAuthenticated) {

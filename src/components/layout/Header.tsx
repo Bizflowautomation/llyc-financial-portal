@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { cn, getInitials, formatRelativeTime } from '@/utils';
-import { useAppStore } from '@/store/appStore';
+import { useUIStore } from '@/store/index';
 import { useAuthStore } from '@/store/authStore';
 import { useIsMobile } from '@/hooks';
+import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from '@/hooks/useApi';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Menu, Bell, Search, LogOut, User, ChevronDown,
@@ -18,11 +19,15 @@ const pageTitles: Record<string, string> = {
 };
 
 export function Header() {
-  const { toggleSidebar, notifications, markAllRead, markNotificationRead } = useAppStore();
+  const { toggleSidebar } = useUIStore();
   const { user, logout } = useAuthStore();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const { data: notifications = [] } = useNotifications();
+  const markRead = useMarkNotificationRead();
+  const markAllRead = useMarkAllNotificationsRead();
 
   const [showNotif, setShowNotif] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -33,7 +38,6 @@ export function Header() {
   const unreadCount = notifications.filter((n) => !n.read).length;
   const pageTitle = pageTitles[location.pathname] || 'LLYC Portal';
 
-  // Close dropdowns on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotif(false);
@@ -60,7 +64,6 @@ export function Header() {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200 h-16">
       <div className="flex items-center h-full px-4 lg:px-6 gap-3">
-        {/* Mobile hamburger */}
         {isMobile && (
           <button
             onClick={toggleSidebar}
@@ -71,10 +74,8 @@ export function Header() {
           </button>
         )}
 
-        {/* Page title */}
         <h2 className="text-lg font-semibold text-content-primary hidden sm:block">{pageTitle}</h2>
 
-        {/* Search */}
         <div className="flex-1 max-w-md mx-auto sm:mx-0 sm:ml-8">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-content-muted" />
@@ -97,9 +98,7 @@ export function Header() {
           </div>
         </div>
 
-        {/* Right section */}
         <div className="flex items-center gap-1">
-          {/* Notifications */}
           <div ref={notifRef} className="relative">
             <button
               onClick={() => setShowNotif(!showNotif)}
@@ -120,7 +119,7 @@ export function Header() {
                   <h3 className="text-sm font-semibold text-content-primary">Notifications</h3>
                   {unreadCount > 0 && (
                     <button
-                      onClick={markAllRead}
+                      onClick={() => markAllRead.mutate()}
                       className="text-xs text-brand-red hover:underline flex items-center gap-1"
                     >
                       <CheckCheck className="w-3.5 h-3.5" /> Mark all read
@@ -132,7 +131,7 @@ export function Header() {
                     <button
                       key={n.id}
                       onClick={() => {
-                        markNotificationRead(n.id);
+                        markRead.mutate(n.id);
                         if (n.link) navigate(n.link);
                         setShowNotif(false);
                       }}
@@ -152,12 +151,16 @@ export function Header() {
                       {!n.read && <span className="w-2 h-2 bg-brand-red rounded-full flex-shrink-0 mt-2" />}
                     </button>
                   ))}
+                  {notifications.length === 0 && (
+                    <div className="px-4 py-6 text-center text-sm text-content-muted">
+                      No notifications yet
+                    </div>
+                  )}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Profile dropdown */}
           <div ref={profileRef} className="relative">
             <button
               onClick={() => setShowProfile(!showProfile)}
