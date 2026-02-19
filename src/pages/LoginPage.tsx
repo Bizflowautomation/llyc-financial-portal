@@ -175,10 +175,36 @@ export function LoginPage() {
           </div>
         </div>
 
-        {/* Footer */}
-        <p className="text-center text-xs text-content-muted mt-6">
-          Sign up with your email to get started, or use SSO.
-        </p>
+        {/* Demo credentials */}
+        <div className="mt-6 p-3 bg-navy-700/5 border border-navy-700/10 rounded-lg">
+          <p className="text-xs font-medium text-navy-700 mb-1">Demo Credentials</p>
+          <div className="flex items-center justify-between">
+            <div className="text-xs text-content-tertiary space-y-0.5">
+              <p>Email: <span className="font-mono text-content-secondary">client@llyc.net</span></p>
+              <p>Password: <span className="font-mono text-content-secondary">Portal2026!</span></p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const emailInput = document.getElementById('email') as HTMLInputElement;
+                const passwordInput = document.getElementById('password') as HTMLInputElement;
+                if (emailInput && passwordInput) {
+                  // Use native setter to trigger React's onChange
+                  const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+                  if (nativeInputValueSetter) {
+                    nativeInputValueSetter.call(emailInput, 'client@llyc.net');
+                    emailInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    nativeInputValueSetter.call(passwordInput, 'Portal2026!');
+                    passwordInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  }
+                }
+              }}
+              className="text-xs font-medium text-brand-red hover:underline whitespace-nowrap ml-3"
+            >
+              Auto-fill
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

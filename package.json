@@ -3,7 +3,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "NODE_OPTIONS='--max-old-space-size=768' vite build && vite build --config vite.config.server.ts",
+    "build": "NODE_OPTIONS='--max-old-space-size=512' vite build && NODE_OPTIONS='--max-old-space-size=512' vite build --config vite.config.server.ts",
     "build:client": "vite build",
     "build:server": "vite build --config vite.config.server.ts",
     "preview": "wrangler pages dev dist",
