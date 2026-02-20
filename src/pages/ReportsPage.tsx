@@ -16,7 +16,7 @@ import {
   TrendingUp, ArrowRightLeft, Clock, Calendar, Download,
   FileText, Play, Pause, Trash2, Plus, Settings, BarChart3,
   DollarSign, PieChart, ArrowUpRight, Loader2, CheckCircle,
-  AlertCircle, X, Eye,
+  AlertCircle, X, Eye, Mail, Edit3, CalendarPlus,
 } from 'lucide-react';
 
 const reportIcons: Record<string, React.FC<{ className?: string }>> = {
@@ -59,7 +59,7 @@ function downloadJSON(data: any, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-// ── Types for generated reports ──
+// ── Types ──
 interface GeneratedReport {
   id: string;
   type: ReportType | 'custom';
@@ -67,6 +67,23 @@ interface GeneratedReport {
   generatedAt: string;
   data: any;
 }
+
+interface ScheduledItem {
+  id: string;
+  name: string;
+  type: string;
+  frequency: 'daily' | 'weekly' | 'monthly';
+  nextRun: string;
+  recipients: string[];
+  active: boolean;
+}
+
+// ── Initial scheduled reports ──
+const INITIAL_SCHEDULED: ScheduledItem[] = [
+  { id: 'sr1', name: 'Weekly Cash Flow', type: 'cashflow', frequency: 'weekly', nextRun: '2026-02-24', recipients: ['sarah@llyc.net', 'cfo@llyc.net'], active: true },
+  { id: 'sr2', name: 'Monthly P&L', type: 'pl', frequency: 'monthly', nextRun: '2026-03-01', recipients: ['sarah@llyc.net', 'board@llyc.net'], active: true },
+  { id: 'sr3', name: 'Daily AR Aging', type: 'ar-aging', frequency: 'daily', nextRun: '2026-02-18', recipients: ['collections@llyc.net'], active: false },
+];
 
 export function ReportsPage() {
   const [activeTab, setActiveTab] = useState<'charts' | 'reports' | 'scheduled'>('charts');
@@ -84,6 +101,17 @@ export function ReportsPage() {
   const [previewReport, setPreviewReport] = useState<GeneratedReport | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Scheduled reports state (mutable)
+  const [scheduledReports, setScheduledReports] = useState<ScheduledItem[]>(INITIAL_SCHEDULED);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState<ScheduledItem | null>(null);
+  const [scheduleForm, setScheduleForm] = useState({
+    name: '',
+    type: 'pl' as string,
+    frequency: 'weekly' as 'daily' | 'weekly' | 'monthly',
+    recipients: '',
+  });
 
   // Custom report form state
   const [customForm, setCustomForm] = useState({
@@ -104,16 +132,10 @@ export function ReportsPage() {
 
   // Static report configs
   const reports = [
-    { id: 'r1', name: 'Profit & Loss', type: 'pl' as ReportType, description: 'Revenue, expenses, and net income summary', icon: 'TrendingUp', lastRun: generatedReports.find(r => r.type === 'pl')?.generatedAt || null },
-    { id: 'r2', name: 'Cash Flow Statement', type: 'cashflow' as ReportType, description: 'Operating, investing, and financing activities', icon: 'ArrowRightLeft', lastRun: generatedReports.find(r => r.type === 'cashflow')?.generatedAt || null },
-    { id: 'r3', name: 'AR Aging Report', type: 'ar-aging' as ReportType, description: 'Accounts receivable by aging bucket', icon: 'Clock', lastRun: generatedReports.find(r => r.type === 'ar-aging')?.generatedAt || null },
-    { id: 'r4', name: 'AP Aging Report', type: 'ap-aging' as ReportType, description: 'Accounts payable by aging bucket', icon: 'Calendar', lastRun: generatedReports.find(r => r.type === 'ap-aging')?.generatedAt || null },
-  ];
-
-  const scheduled = [
-    { id: 'sr1', name: 'Weekly Cash Flow', type: 'cashflow' as const, frequency: 'weekly' as const, nextRun: '2026-02-24', recipients: ['sarah@llyc.net', 'cfo@llyc.net'], active: true },
-    { id: 'sr2', name: 'Monthly P&L', type: 'pl' as const, frequency: 'monthly' as const, nextRun: '2026-03-01', recipients: ['sarah@llyc.net', 'board@llyc.net'], active: true },
-    { id: 'sr3', name: 'Daily AR Aging', type: 'ar-aging' as const, frequency: 'daily' as const, nextRun: '2026-02-18', recipients: ['collections@llyc.net'], active: false },
+    { id: 'r1', name: 'Profit & Loss', type: 'pl' as ReportType, description: 'Revenue, expenses, and net income summary', icon: 'TrendingUp' },
+    { id: 'r2', name: 'Cash Flow Statement', type: 'cashflow' as ReportType, description: 'Operating, investing, and financing activities', icon: 'ArrowRightLeft' },
+    { id: 'r3', name: 'AR Aging Report', type: 'ar-aging' as ReportType, description: 'Accounts receivable by aging bucket', icon: 'Clock' },
+    { id: 'r4', name: 'AP Aging Report', type: 'ap-aging' as ReportType, description: 'Accounts payable by aging bucket', icon: 'Calendar' },
   ];
 
   // ── Generate report handler ──
@@ -144,7 +166,6 @@ export function ReportsPage() {
         data,
       };
 
-      // Replace existing report of same type or add new
       setGeneratedReports((prev) => {
         const existing = prev.findIndex(r => r.type === type);
         if (existing >= 0) {
@@ -208,13 +229,166 @@ export function ReportsPage() {
       setShowCustomModal(false);
       setPreviewReport(generated);
       showToast(`"${customForm.name}" generated successfully!`, 'success');
-
-      // Reset form
       setCustomForm({ name: '', dateFrom: '', dateTo: '', statuses: [], selectedVendors: [], includeLineItems: false, groupBy: 'vendor' });
     } catch (err: any) {
       showToast(err.message || 'Failed to generate custom report', 'error');
     }
     setCustomGenerating(false);
+  };
+
+  // ── Chart export handlers ──
+  const handleExportChartCSV = () => {
+    const allData: Record<string, any>[] = [];
+    // Combine all chart data into rows
+    (cashflowData || []).forEach((d: any) => {
+      allData.push({ Chart: 'Cash Flow', Period: d.name, Inflow: d.inflow, Outflow: d.outflow });
+    });
+    (revenueData || []).forEach((d: any) => {
+      allData.push({ Chart: 'Revenue', Period: d.name, Revenue: d.revenue, Target: d.target });
+    });
+    (expenseData || []).forEach((d: any) => {
+      allData.push({ Chart: 'Expenses', Category: d.name, Percentage: d.value });
+    });
+    (budgetData || []).forEach((d: any) => {
+      allData.push({ Chart: 'Budget', Department: d.name, Budget: d.budget, Actual: d.actual });
+    });
+    if (allData.length === 0) {
+      showToast('No chart data to export', 'error');
+      return;
+    }
+    downloadCSV(allData, `Financial_Analytics_${new Date().toISOString().split('T')[0]}.csv`);
+    showToast('Chart data exported as CSV!', 'success');
+  };
+
+  const handleExportChartPDF = () => {
+    // Generate an HTML report and open in a new tab for printing
+    const html = `
+<!DOCTYPE html>
+<html><head><title>LLYC Financial Analytics</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; color: #333; }
+  h1 { color: #1a1a2e; border-bottom: 2px solid #e53e3e; padding-bottom: 8px; }
+  h2 { color: #1a1a2e; margin-top: 30px; }
+  table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+  th { background: #f7f7f8; text-align: left; padding: 8px 12px; font-size: 12px; text-transform: uppercase; color: #666; border-bottom: 2px solid #ddd; }
+  td { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 13px; }
+  .summary { display: flex; gap: 20px; margin: 20px 0; }
+  .metric { background: #f7f7f8; border-radius: 8px; padding: 16px; flex: 1; }
+  .metric-label { font-size: 11px; color: #888; text-transform: uppercase; }
+  .metric-value { font-size: 22px; font-weight: bold; margin-top: 4px; }
+  .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 11px; color: #999; }
+  @media print { body { margin: 20px; } }
+</style></head><body>
+<h1>LLYC Financial Analytics Report</h1>
+<p style="color:#888;">Generated: ${new Date().toLocaleString()}</p>
+${summary ? `
+<div class="summary">
+  <div class="metric"><div class="metric-label">Total Revenue</div><div class="metric-value">${formatCurrency(summary.totalRevenue)}</div></div>
+  <div class="metric"><div class="metric-label">Total Expenses</div><div class="metric-value">${formatCurrency(summary.totalExpenses)}</div></div>
+  <div class="metric"><div class="metric-label">Net Income</div><div class="metric-value">${formatCurrency(summary.netIncome)}</div></div>
+  <div class="metric"><div class="metric-label">Profit Margin</div><div class="metric-value">${summary.profitMargin}</div></div>
+</div>` : ''}
+<h2>Cash Flow (Last 6 Months)</h2>
+<table><thead><tr><th>Month</th><th>Inflow</th><th>Outflow</th><th>Net</th></tr></thead><tbody>
+${(cashflowData || []).map((d: any) => `<tr><td>${d.name}</td><td>${formatCurrency(d.inflow)}</td><td>${formatCurrency(d.outflow)}</td><td>${formatCurrency(d.inflow - d.outflow)}</td></tr>`).join('')}
+</tbody></table>
+<h2>Revenue vs Target</h2>
+<table><thead><tr><th>Month</th><th>Revenue</th><th>Target</th><th>Variance</th></tr></thead><tbody>
+${(revenueData || []).map((d: any) => `<tr><td>${d.name}</td><td>${formatCurrency(d.revenue)}</td><td>${formatCurrency(d.target)}</td><td style="color:${d.revenue >= d.target ? 'green' : 'red'}">${formatCurrency(d.revenue - d.target)}</td></tr>`).join('')}
+</tbody></table>
+<h2>Expense Breakdown</h2>
+<table><thead><tr><th>Category</th><th>Percentage</th></tr></thead><tbody>
+${(expenseData || []).map((d: any) => `<tr><td>${d.name}</td><td>${d.value}%</td></tr>`).join('')}
+</tbody></table>
+<h2>Budget vs Actual</h2>
+<table><thead><tr><th>Department</th><th>Budget</th><th>Actual</th><th>Variance</th></tr></thead><tbody>
+${(budgetData || []).map((d: any) => `<tr><td>${d.name}</td><td>${formatCurrency(d.budget)}</td><td>${formatCurrency(d.actual)}</td><td style="color:${d.actual <= d.budget ? 'green' : 'red'}">${formatCurrency(d.budget - d.actual)}</td></tr>`).join('')}
+</tbody></table>
+<div class="footer">LLYC Client Portal • Confidential • ${new Date().toLocaleDateString()}</div>
+</body></html>`;
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      setTimeout(() => win.print(), 500);
+    }
+    showToast('PDF report opened for printing!', 'success');
+  };
+
+  // ── Scheduled report handlers ──
+  const handleToggleSchedule = (id: string) => {
+    setScheduledReports(prev => prev.map(sr =>
+      sr.id === id ? { ...sr, active: !sr.active } : sr
+    ));
+    const item = scheduledReports.find(sr => sr.id === id);
+    showToast(`${item?.name} ${item?.active ? 'paused' : 'resumed'}`, 'success');
+  };
+
+  const handleDeleteSchedule = (id: string) => {
+    const item = scheduledReports.find(sr => sr.id === id);
+    setScheduledReports(prev => prev.filter(sr => sr.id !== id));
+    showToast(`"${item?.name}" deleted`, 'success');
+  };
+
+  const handleEditSchedule = (sr: ScheduledItem) => {
+    setEditingSchedule(sr);
+    setScheduleForm({
+      name: sr.name,
+      type: sr.type,
+      frequency: sr.frequency,
+      recipients: sr.recipients.join(', '),
+    });
+    setShowScheduleModal(true);
+  };
+
+  const handleOpenNewSchedule = () => {
+    setEditingSchedule(null);
+    setScheduleForm({ name: '', type: 'pl', frequency: 'weekly', recipients: '' });
+    setShowScheduleModal(true);
+  };
+
+  const computeNextRun = (frequency: 'daily' | 'weekly' | 'monthly'): string => {
+    const d = new Date();
+    if (frequency === 'daily') d.setDate(d.getDate() + 1);
+    else if (frequency === 'weekly') d.setDate(d.getDate() + 7);
+    else d.setMonth(d.getMonth() + 1);
+    return d.toISOString().split('T')[0];
+  };
+
+  const handleSaveSchedule = () => {
+    if (!scheduleForm.name.trim()) {
+      showToast('Please enter a schedule name', 'error');
+      return;
+    }
+    if (!scheduleForm.recipients.trim()) {
+      showToast('Please enter at least one recipient email', 'error');
+      return;
+    }
+    const recipients = scheduleForm.recipients.split(',').map(r => r.trim()).filter(Boolean);
+
+    if (editingSchedule) {
+      // Update existing
+      setScheduledReports(prev => prev.map(sr =>
+        sr.id === editingSchedule.id
+          ? { ...sr, name: scheduleForm.name, type: scheduleForm.type, frequency: scheduleForm.frequency, recipients, nextRun: computeNextRun(scheduleForm.frequency) }
+          : sr
+      ));
+      showToast(`"${scheduleForm.name}" updated`, 'success');
+    } else {
+      // Create new
+      const newSr: ScheduledItem = {
+        id: `sr-${Date.now()}`,
+        name: scheduleForm.name,
+        type: scheduleForm.type,
+        frequency: scheduleForm.frequency,
+        nextRun: computeNextRun(scheduleForm.frequency),
+        recipients,
+        active: true,
+      };
+      setScheduledReports(prev => [...prev, newSr]);
+      showToast(`"${scheduleForm.name}" scheduled!`, 'success');
+    }
+    setShowScheduleModal(false);
   };
 
   const toggleStatus = (status: string) => {
@@ -296,19 +470,19 @@ export function ReportsPage() {
         </div>
 
         <div className="p-4">
-          {/* Charts tab */}
+          {/* ═══ Charts tab ═══ */}
           {activeTab === 'charts' && (
             <div className="space-y-4 animate-fadeIn">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-content-primary">Financial Analytics</h3>
-                  <p className="text-xs text-content-tertiary mt-0.5">Live data from Supabase</p>
+                  <p className="text-xs text-content-tertiary mt-0.5">Interactive charts with live data</p>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
+                  <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />} onClick={handleExportChartPDF}>
                     Export PDF
                   </Button>
-                  <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
+                  <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />} onClick={handleExportChartCSV}>
                     Export CSV
                   </Button>
                 </div>
@@ -322,7 +496,7 @@ export function ReportsPage() {
             </div>
           )}
 
-          {/* Report Library tab */}
+          {/* ═══ Report Library tab ═══ */}
           {activeTab === 'reports' && (
             <div className="animate-fadeIn">
               <div className="flex items-center justify-between mb-4">
@@ -371,22 +545,14 @@ export function ReportsPage() {
                           variant="outline"
                           size="sm"
                           className="flex-1"
-                          icon={isGenerating
-                            ? <Loader2 className="w-3 h-3 animate-spin" />
-                            : <Play className="w-3 h-3" />
-                          }
+                          icon={isGenerating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
                           onClick={() => handleGenerate(report.id, report.type, report.name)}
                           disabled={isGenerating}
                         >
                           {isGenerating ? 'Generating...' : 'Generate'}
                         </Button>
                         {lastGenerated && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={<Eye className="w-3 h-3" />}
-                            onClick={() => setPreviewReport(lastGenerated)}
-                          >
+                          <Button variant="ghost" size="sm" icon={<Eye className="w-3 h-3" />} onClick={() => setPreviewReport(lastGenerated)}>
                             View
                           </Button>
                         )}
@@ -405,7 +571,7 @@ export function ReportsPage() {
                 })}
               </div>
 
-              {/* Recently generated custom reports */}
+              {/* Custom reports list */}
               {generatedReports.filter(r => r.type === 'custom').length > 0 && (
                 <div className="mt-6">
                   <h4 className="text-sm font-semibold text-content-primary mb-3">Custom Reports</h4>
@@ -415,23 +581,16 @@ export function ReportsPage() {
                         <FileText className="w-4 h-4 text-content-tertiary flex-shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-content-primary truncate">{report.name}</p>
-                          <p className="text-xs text-content-muted">{formatDate(report.generatedAt)} • {report.data.rows?.length || 0} rows</p>
+                          <p className="text-xs text-content-muted">{formatDate(report.generatedAt)} &bull; {report.data.rows?.length || 0} rows</p>
                         </div>
                         <div className="flex gap-1">
-                          <button
-                            onClick={() => setPreviewReport(report)}
-                            className="p-1.5 rounded-md hover:bg-gray-200 text-content-muted transition-colors"
-                            aria-label="Preview"
-                          >
+                          <button onClick={() => setPreviewReport(report)} className="p-1.5 rounded-md hover:bg-gray-200 text-content-muted transition-colors" aria-label="Preview">
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => {
-                              if (report.data.rows?.length > 0) {
-                                downloadCSV(report.data.rows, `${report.name.replace(/\s+/g, '_')}.csv`);
-                              } else {
-                                downloadJSON(report.data, `${report.name.replace(/\s+/g, '_')}.json`);
-                              }
+                              if (report.data.rows?.length > 0) downloadCSV(report.data.rows, `${report.name.replace(/\s+/g, '_')}.csv`);
+                              else downloadJSON(report.data, `${report.name.replace(/\s+/g, '_')}.json`);
                               showToast('Downloaded!', 'success');
                             }}
                             className="p-1.5 rounded-md hover:bg-gray-200 text-content-muted transition-colors"
@@ -439,11 +598,7 @@ export function ReportsPage() {
                           >
                             <Download className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => setGeneratedReports(prev => prev.filter(r => r.id !== report.id))}
-                            className="p-1.5 rounded-md hover:bg-red-50 text-content-muted hover:text-danger transition-colors"
-                            aria-label="Delete"
-                          >
+                          <button onClick={() => setGeneratedReports(prev => prev.filter(r => r.id !== report.id))} className="p-1.5 rounded-md hover:bg-red-50 text-content-muted hover:text-danger transition-colors" aria-label="Delete">
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
@@ -455,57 +610,81 @@ export function ReportsPage() {
             </div>
           )}
 
-          {/* Scheduled Reports tab */}
+          {/* ═══ Scheduled Reports tab ═══ */}
           {activeTab === 'scheduled' && (
             <div className="animate-fadeIn">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-semibold text-content-primary">Scheduled Deliveries</h3>
-                <Button size="sm" icon={<Plus className="w-3.5 h-3.5" />}>
+                <Button size="sm" icon={<Plus className="w-3.5 h-3.5" />} onClick={handleOpenNewSchedule}>
                   Schedule Report
                 </Button>
               </div>
-              <div className="space-y-3">
-                {scheduled.map((sr) => (
-                  <div
-                    key={sr.id}
-                    className={cn(
-                      'flex items-center gap-4 p-4 border rounded-lg transition-all',
-                      sr.active ? 'border-gray-200 bg-white' : 'border-gray-100 bg-gray-50 opacity-70'
-                    )}
-                  >
-                    <div className={cn(
-                      'w-3 h-3 rounded-full flex-shrink-0',
-                      sr.active ? 'bg-success animate-pulseDot' : 'bg-gray-300'
-                    )} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-content-primary">{sr.name}</p>
-                      <p className="text-xs text-content-tertiary mt-0.5">
-                        {sr.frequency.charAt(0).toUpperCase() + sr.frequency.slice(1)} • Next: {formatDate(sr.nextRun)}
-                      </p>
-                      <p className="text-xs text-content-muted mt-0.5">
-                        To: {sr.recipients.join(', ')}
-                      </p>
+
+              {scheduledReports.length === 0 ? (
+                <div className="text-center py-12">
+                  <CalendarPlus className="w-10 h-10 text-content-muted mx-auto mb-3" />
+                  <p className="text-sm font-medium text-content-secondary">No scheduled reports</p>
+                  <p className="text-xs text-content-muted mt-1">Click "Schedule Report" to set up automatic deliveries.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {scheduledReports.map((sr) => (
+                    <div
+                      key={sr.id}
+                      className={cn(
+                        'flex items-center gap-4 p-4 border rounded-lg transition-all',
+                        sr.active ? 'border-gray-200 bg-white' : 'border-gray-100 bg-gray-50 opacity-70'
+                      )}
+                    >
+                      <div className={cn(
+                        'w-3 h-3 rounded-full flex-shrink-0',
+                        sr.active ? 'bg-success animate-pulseDot' : 'bg-gray-300'
+                      )} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-content-primary">{sr.name}</p>
+                        <p className="text-xs text-content-tertiary mt-0.5">
+                          {sr.frequency.charAt(0).toUpperCase() + sr.frequency.slice(1)} &bull; Next: {formatDate(sr.nextRun)}
+                        </p>
+                        <p className="text-xs text-content-muted mt-0.5 flex items-center gap-1">
+                          <Mail className="w-3 h-3" /> {sr.recipients.join(', ')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleToggleSchedule(sr.id)}
+                          className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors"
+                          aria-label={sr.active ? 'Pause' : 'Resume'}
+                          title={sr.active ? 'Pause schedule' : 'Resume schedule'}
+                        >
+                          {sr.active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                        </button>
+                        <button
+                          onClick={() => handleEditSchedule(sr)}
+                          className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors"
+                          aria-label="Edit"
+                          title="Edit schedule"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSchedule(sr.id)}
+                          className="p-1.5 rounded-md hover:bg-red-50 text-content-muted hover:text-danger transition-colors"
+                          aria-label="Delete"
+                          title="Delete schedule"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors" aria-label={sr.active ? 'Pause' : 'Resume'}>
-                        {sr.active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                      </button>
-                      <button className="p-1.5 rounded-md hover:bg-gray-100 text-content-muted transition-colors" aria-label="Settings">
-                        <Settings className="w-4 h-4" />
-                      </button>
-                      <button className="p-1.5 rounded-md hover:bg-red-50 text-content-muted hover:text-danger transition-colors" aria-label="Delete">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* ── Report Preview Modal ── */}
+      {/* ═══ Report Preview Modal ═══ */}
       <Modal
         isOpen={!!previewReport}
         onClose={() => setPreviewReport(null)}
@@ -514,25 +693,18 @@ export function ReportsPage() {
       >
         {previewReport && (
           <div className="space-y-4 max-h-[70vh] overflow-y-auto">
-            {/* Summary section */}
             <div className="bg-gray-50 rounded-lg p-4">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <p className="text-xs text-content-muted">
-                    Generated: {formatDate(previewReport.generatedAt)}
-                  </p>
+                  <p className="text-xs text-content-muted">Generated: {formatDate(previewReport.generatedAt)}</p>
                   {previewReport.data.period && (
-                    <p className="text-xs text-content-muted">
-                      Period: {previewReport.data.period.from} — {previewReport.data.period.to}
-                    </p>
+                    <p className="text-xs text-content-muted">Period: {previewReport.data.period.from} — {previewReport.data.period.to}</p>
                   )}
                   {previewReport.data.dataSource && (
                     <p className="text-xs mt-1">
                       <span className={cn(
                         'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium',
-                        previewReport.data.dataSource === 'Demo data'
-                          ? 'bg-amber-100 text-amber-700'
-                          : 'bg-emerald-100 text-emerald-700'
+                        previewReport.data.dataSource === 'Demo data' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
                       )}>
                         {previewReport.data.dataSource === 'Demo data' ? 'Sample Data' : 'Live Data'}
                       </span>
@@ -540,36 +712,23 @@ export function ReportsPage() {
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<Download className="w-3 h-3" />}
+                  <Button variant="outline" size="sm" icon={<Download className="w-3 h-3" />}
                     onClick={() => {
-                      if (previewReport.data.rows?.length > 0) {
-                        downloadCSV(previewReport.data.rows, `${previewReport.name.replace(/\s+/g, '_')}.csv`);
-                      } else {
-                        downloadJSON(previewReport.data, `${previewReport.name.replace(/\s+/g, '_')}.json`);
-                      }
+                      if (previewReport.data.rows?.length > 0) downloadCSV(previewReport.data.rows, `${previewReport.name.replace(/\s+/g, '_')}.csv`);
+                      else downloadJSON(previewReport.data, `${previewReport.name.replace(/\s+/g, '_')}.json`);
                       showToast('Downloaded!', 'success');
                     }}
                   >
                     Download CSV
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<Download className="w-3 h-3" />}
-                    onClick={() => {
-                      downloadJSON(previewReport.data, `${previewReport.name.replace(/\s+/g, '_')}.json`);
-                      showToast('Downloaded!', 'success');
-                    }}
+                  <Button variant="ghost" size="sm" icon={<Download className="w-3 h-3" />}
+                    onClick={() => { downloadJSON(previewReport.data, `${previewReport.name.replace(/\s+/g, '_')}.json`); showToast('Downloaded!', 'success'); }}
                   >
                     JSON
                   </Button>
                 </div>
               </div>
 
-              {/* Summary cards */}
               {previewReport.data.summary && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {Object.entries(previewReport.data.summary)
@@ -585,7 +744,6 @@ export function ReportsPage() {
                 </div>
               )}
 
-              {/* Bucket breakdown for aging reports */}
               {previewReport.data.summary?.buckets && (
                 <div className="mt-3">
                   <p className="text-xs font-semibold text-content-tertiary uppercase mb-2">Aging Buckets</p>
@@ -600,17 +758,14 @@ export function ReportsPage() {
                 </div>
               )}
 
-              {/* Group breakdown for custom reports */}
               {previewReport.data.summary?.groups && (
                 <div className="mt-3">
-                  <p className="text-xs font-semibold text-content-tertiary uppercase mb-2">
-                    Grouped by {previewReport.data.summary.groupedBy}
-                  </p>
+                  <p className="text-xs font-semibold text-content-tertiary uppercase mb-2">Grouped by {previewReport.data.summary.groupedBy}</p>
                   <div className="space-y-1">
                     {previewReport.data.summary.groups.map((g: any) => (
                       <div key={g.name} className="flex items-center justify-between bg-white rounded px-3 py-1.5 border border-gray-100">
                         <span className="text-xs font-medium text-content-primary">{g.name}</span>
-                        <span className="text-xs font-mono text-content-secondary">{g.count} items • {formatCurrency(g.total)}</span>
+                        <span className="text-xs font-mono text-content-secondary">{g.count} items &bull; {formatCurrency(g.total)}</span>
                       </div>
                     ))}
                   </div>
@@ -618,16 +773,13 @@ export function ReportsPage() {
               )}
             </div>
 
-            {/* Data table */}
             {previewReport.data.rows && previewReport.data.rows.length > 0 && (
               <div className="overflow-x-auto border border-gray-200 rounded-lg">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-200">
                       {Object.keys(previewReport.data.rows[0]).map((header) => (
-                        <th key={header} className="px-3 py-2 text-left text-xs font-semibold text-content-tertiary uppercase whitespace-nowrap">
-                          {header}
-                        </th>
+                        <th key={header} className="px-3 py-2 text-left text-xs font-semibold text-content-tertiary uppercase whitespace-nowrap">{header}</th>
                       ))}
                     </tr>
                   </thead>
@@ -655,145 +807,131 @@ export function ReportsPage() {
               <div className="text-center py-8">
                 <FileText className="w-8 h-8 text-content-muted mx-auto mb-2" />
                 <p className="text-sm text-content-muted">No data rows found for this report.</p>
-                <p className="text-xs text-content-muted mt-1">Try adjusting the filters or date range, or run the Supabase seed script.</p>
+                <p className="text-xs text-content-muted mt-1">Try adjusting the filters or date range.</p>
               </div>
             )}
           </div>
         )}
       </Modal>
 
-      {/* ── Custom Report Modal ── */}
-      <Modal
-        isOpen={showCustomModal}
-        onClose={() => setShowCustomModal(false)}
-        title="Create Custom Report"
-        size="lg"
-      >
+      {/* ═══ Custom Report Modal ═══ */}
+      <Modal isOpen={showCustomModal} onClose={() => setShowCustomModal(false)} title="Create Custom Report" size="lg">
         <div className="space-y-5">
-          {/* Report name */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
-              Report Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={customForm.name}
-              onChange={(e) => setCustomForm(f => ({ ...f, name: e.target.value }))}
-              placeholder="e.g. Q1 2026 Vendor Summary"
-              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all"
-            />
+            <label className="block text-sm font-medium text-content-primary mb-1.5">Report Name <span className="text-red-500">*</span></label>
+            <input type="text" value={customForm.name} onChange={(e) => setCustomForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Q1 2026 Vendor Summary"
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all" />
           </div>
-
-          {/* Date range */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-content-primary mb-1.5">From Date</label>
-              <input
-                type="date"
-                value={customForm.dateFrom}
-                onChange={(e) => setCustomForm(f => ({ ...f, dateFrom: e.target.value }))}
-                className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red"
-              />
+              <input type="date" value={customForm.dateFrom} onChange={(e) => setCustomForm(f => ({ ...f, dateFrom: e.target.value }))}
+                className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red" />
             </div>
             <div>
               <label className="block text-sm font-medium text-content-primary mb-1.5">To Date</label>
-              <input
-                type="date"
-                value={customForm.dateTo}
-                onChange={(e) => setCustomForm(f => ({ ...f, dateTo: e.target.value }))}
-                className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red"
-              />
+              <input type="date" value={customForm.dateTo} onChange={(e) => setCustomForm(f => ({ ...f, dateTo: e.target.value }))}
+                className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red" />
             </div>
           </div>
-
-          {/* Status filter */}
           <div>
             <label className="block text-sm font-medium text-content-primary mb-2">Filter by Status</label>
             <div className="flex flex-wrap gap-2">
               {['draft', 'pending', 'approved', 'paid', 'overdue', 'disputed'].map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => toggleStatus(status)}
-                  className={cn(
-                    'px-3 py-1.5 text-xs font-medium rounded-full border transition-all capitalize',
-                    customForm.statuses.includes(status)
-                      ? 'bg-navy-700 text-white border-navy-700'
-                      : 'bg-white text-content-secondary border-gray-200 hover:border-gray-400'
-                  )}
-                >
-                  {status}
-                </button>
+                <button key={status} type="button" onClick={() => toggleStatus(status)}
+                  className={cn('px-3 py-1.5 text-xs font-medium rounded-full border transition-all capitalize',
+                    customForm.statuses.includes(status) ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-content-secondary border-gray-200 hover:border-gray-400'
+                  )}>{status}</button>
               ))}
             </div>
             <p className="text-xs text-content-muted mt-1">Leave empty for all statuses</p>
           </div>
-
-          {/* Vendor filter */}
           {vendors.length > 0 && (
             <div>
               <label className="block text-sm font-medium text-content-primary mb-2">Filter by Vendor</label>
               <div className="flex flex-wrap gap-2">
                 {vendors.map((v: any) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => toggleVendor(v.id)}
-                    className={cn(
-                      'px-3 py-1.5 text-xs font-medium rounded-full border transition-all',
-                      customForm.selectedVendors.includes(v.id)
-                        ? 'bg-navy-700 text-white border-navy-700'
-                        : 'bg-white text-content-secondary border-gray-200 hover:border-gray-400'
-                    )}
-                  >
-                    {v.name}
-                  </button>
+                  <button key={v.id} type="button" onClick={() => toggleVendor(v.id)}
+                    className={cn('px-3 py-1.5 text-xs font-medium rounded-full border transition-all',
+                      customForm.selectedVendors.includes(v.id) ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-content-secondary border-gray-200 hover:border-gray-400'
+                    )}>{v.name}</button>
                 ))}
               </div>
               <p className="text-xs text-content-muted mt-1">Leave empty for all vendors</p>
             </div>
           )}
-
-          {/* Group by */}
           <div>
             <label className="block text-sm font-medium text-content-primary mb-1.5">Group By</label>
-            <select
-              value={customForm.groupBy}
-              onChange={(e) => setCustomForm(f => ({ ...f, groupBy: e.target.value as any }))}
-              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red"
-            >
+            <select value={customForm.groupBy} onChange={(e) => setCustomForm(f => ({ ...f, groupBy: e.target.value as any }))}
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red">
               <option value="vendor">Vendor</option>
               <option value="status">Status</option>
               <option value="month">Month</option>
               <option value="category">Category (Tag)</option>
             </select>
           </div>
-
-          {/* Include line items */}
           <label className="flex items-center gap-2.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={customForm.includeLineItems}
-              onChange={(e) => setCustomForm(f => ({ ...f, includeLineItems: e.target.checked }))}
-              className="w-4 h-4 rounded border-gray-300 text-brand-red focus:ring-brand-red/20"
-            />
+            <input type="checkbox" checked={customForm.includeLineItems} onChange={(e) => setCustomForm(f => ({ ...f, includeLineItems: e.target.checked }))}
+              className="w-4 h-4 rounded border-gray-300 text-brand-red focus:ring-brand-red/20" />
             <div>
               <span className="text-sm font-medium text-content-primary">Include Line Items</span>
               <p className="text-xs text-content-muted">Add invoice line item details to each row</p>
             </div>
           </label>
-
-          {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
-            <Button variant="outline" onClick={() => setShowCustomModal(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleCustomGenerate}
-              loading={customGenerating}
-              icon={!customGenerating ? <Play className="w-3.5 h-3.5" /> : undefined}
-            >
+            <Button variant="outline" onClick={() => setShowCustomModal(false)}>Cancel</Button>
+            <Button onClick={handleCustomGenerate} loading={customGenerating} icon={!customGenerating ? <Play className="w-3.5 h-3.5" /> : undefined}>
               Generate Report
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ═══ Schedule Report Modal ═══ */}
+      <Modal
+        isOpen={showScheduleModal}
+        onClose={() => setShowScheduleModal(false)}
+        title={editingSchedule ? 'Edit Scheduled Report' : 'Schedule New Report'}
+        size="md"
+      >
+        <div className="space-y-5">
+          <div>
+            <label className="block text-sm font-medium text-content-primary mb-1.5">Schedule Name <span className="text-red-500">*</span></label>
+            <input type="text" value={scheduleForm.name} onChange={(e) => setScheduleForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Weekly Cash Flow"
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-content-primary mb-1.5">Report Type</label>
+            <select value={scheduleForm.type} onChange={(e) => setScheduleForm(f => ({ ...f, type: e.target.value }))}
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red">
+              <option value="pl">Profit & Loss</option>
+              <option value="cashflow">Cash Flow Statement</option>
+              <option value="ar-aging">AR Aging Report</option>
+              <option value="ap-aging">AP Aging Report</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-content-primary mb-1.5">Frequency</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(['daily', 'weekly', 'monthly'] as const).map((freq) => (
+                <button key={freq} type="button" onClick={() => setScheduleForm(f => ({ ...f, frequency: freq }))}
+                  className={cn('px-3 py-2.5 text-sm font-medium rounded-lg border transition-all capitalize',
+                    scheduleForm.frequency === freq ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-content-secondary border-gray-200 hover:border-gray-400'
+                  )}>{freq}</button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-content-primary mb-1.5">Recipients <span className="text-red-500">*</span></label>
+            <input type="text" value={scheduleForm.recipients} onChange={(e) => setScheduleForm(f => ({ ...f, recipients: e.target.value }))}
+              placeholder="email1@company.com, email2@company.com"
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-red/20 focus:border-brand-red transition-all" />
+            <p className="text-xs text-content-muted mt-1">Separate multiple emails with commas</p>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+            <Button variant="outline" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
+            <Button onClick={handleSaveSchedule} icon={<CalendarPlus className="w-3.5 h-3.5" />}>
+              {editingSchedule ? 'Update Schedule' : 'Create Schedule'}
             </Button>
           </div>
         </div>

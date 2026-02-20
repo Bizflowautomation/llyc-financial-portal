@@ -1,20 +1,30 @@
 // ============================================================
-// Report Service – Supabase integration with fallback data
+// Report Service – Supabase integration with robust fallback
 // ============================================================
 import { supabase } from '@/lib/supabase';
 import type { ChartDataPoint, ReportConfig, ScheduledReport } from '@/types';
 
-// ── Helper: safe query that returns empty on error ──
+// ── Helper: race a promise against a timeout (3 seconds) ──
+function withTimeout<T>(promise: Promise<T>, ms = 3000): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error('Query timeout')), ms)
+    ),
+  ]);
+}
+
+// ── Helper: safe query that returns null on error or timeout ──
 async function safeQuery<T>(fn: () => Promise<{ data: T | null; error: any }>): Promise<T | null> {
   try {
-    const { data, error } = await fn();
+    const { data, error } = await withTimeout(fn());
     if (error) {
       console.warn('[reportService] Query error:', error.message);
       return null;
     }
     return data;
-  } catch (err) {
-    console.warn('[reportService] Query failed:', err);
+  } catch (err: any) {
+    console.warn('[reportService] Query failed:', err?.message || err);
     return null;
   }
 }
@@ -48,6 +58,17 @@ function getDemoTransactions() {
   ];
 }
 
+// ── Helper: try a Supabase query with automatic timeout and fallback ──
+async function trySupabaseQuery<T>(queryFn: () => Promise<{ data: T | null; error: any }>): Promise<T | null> {
+  try {
+    const { data, error } = await withTimeout(queryFn(), 3000);
+    if (error) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 export const reportService = {
   /** Get dashboard metrics computed from live data */
   async getDashboardMetrics() {
@@ -57,13 +78,19 @@ export const reportService = {
     );
     const outstandingBalance = (outstanding as any[] || []).reduce((s: number, i: any) => s + Number(i.amount), 0) || 76750;
 
-    // Pending approvals
-    const { count: pendingApprovals } = await supabase
-      .from('invoices')
-      .select('*', { count: 'exact', head: true })
-      .eq('status', 'pending')
-      .then(r => r)
-      .catch(() => ({ count: 4, data: null, error: null })) as any;
+    // Pending approvals - wrapped in safe query to prevent hangs
+    let pendingApprovals = 4;
+    try {
+      const result = await withTimeout(
+        supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        3000
+      );
+      if (!result.error && result.count !== null) {
+        pendingApprovals = result.count;
+      }
+    } catch {
+      // Use default
+    }
 
     // Recent payments (this month)
     const monthStart = new Date();
@@ -117,34 +144,19 @@ export const reportService = {
     }));
   },
 
-  /** Get cash flow chart data (last 6 months from transactions) */
+  /** Get cash flow chart data – single fast query instead of 6 sequential ones */
   async getCashFlowChart(): Promise<ChartDataPoint[]> {
-    const months: ChartDataPoint[] = [];
-    const now = new Date();
-    let hasData = false;
+    // Try a SINGLE query to get all transactions from the last 6 months
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+    const startDate = sixMonthsAgo.toISOString().split('T')[0];
 
-    try {
-      for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const start = d.toISOString().split('T')[0];
-        const end = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().split('T')[0];
-        const monthName = d.toLocaleString('en-US', { month: 'short' });
+    const allTxns = await safeQuery(() =>
+      supabase.from('transactions').select('type, amount, date').gte('date', startDate)
+    );
 
-        const txns = await safeQuery(() =>
-          supabase.from('transactions').select('type, amount').gte('date', start).lte('date', end)
-        );
-
-        const inflow = (txns as any[] || []).filter((t: any) => t.type === 'payment').reduce((s: number, t: any) => s + Number(t.amount), 0);
-        const outflow = (txns as any[] || []).filter((t: any) => t.type === 'refund' || t.type === 'adjustment').reduce((s: number, t: any) => s + Number(t.amount), 0);
-
-        if (inflow > 0 || outflow > 0) hasData = true;
-        months.push({ name: monthName, inflow: inflow || 0, outflow: outflow || 0 });
-      }
-    } catch {
-      // Fall through to defaults
-    }
-
-    if (!hasData) {
+    if (!allTxns || (allTxns as any[]).length === 0) {
+      // Return demo chart data immediately
       return [
         { name: 'Sep', inflow: 85000, outflow: 62000 },
         { name: 'Oct', inflow: 92000, outflow: 71000 },
@@ -155,6 +167,31 @@ export const reportService = {
       ];
     }
 
+    // Group by month
+    const months: ChartDataPoint[] = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const monthName = d.toLocaleString('en-US', { month: 'short' });
+
+      const monthTxns = (allTxns as any[]).filter((t: any) => t.date && t.date.startsWith(monthStr));
+      const inflow = monthTxns.filter((t: any) => t.type === 'payment').reduce((s: number, t: any) => s + Number(t.amount), 0);
+      const outflow = monthTxns.filter((t: any) => t.type === 'refund' || t.type === 'adjustment').reduce((s: number, t: any) => s + Number(t.amount), 0);
+      months.push({ name: monthName, inflow, outflow });
+    }
+
+    const hasData = months.some(m => (m.inflow as number) > 0 || (m.outflow as number) > 0);
+    if (!hasData) {
+      return [
+        { name: 'Sep', inflow: 85000, outflow: 62000 },
+        { name: 'Oct', inflow: 92000, outflow: 71000 },
+        { name: 'Nov', inflow: 78000, outflow: 65000 },
+        { name: 'Dec', inflow: 105000, outflow: 82000 },
+        { name: 'Jan', inflow: 95000, outflow: 76000 },
+        { name: 'Feb', inflow: 110000, outflow: 68000 },
+      ];
+    }
     return months;
   },
 
@@ -261,12 +298,12 @@ export const reportService = {
   },
 
   // ════════════════════════════════════════════════════════════
-  // REPORT GENERATION – queries Supabase, falls back to demo data
+  // REPORT GENERATION – fast demo fallback with timeout on DB
   // ════════════════════════════════════════════════════════════
 
   /** Generate a Profit & Loss report */
   async generatePL(dateFrom?: string, dateTo?: string) {
-    // Try real data first
+    // Try real data with timeout
     let invoices: any[] | null = null;
     try {
       let query = supabase
@@ -274,12 +311,12 @@ export const reportService = {
         .select('number, vendor_id, amount, status, issue_date, due_date, tags, vendors(name)');
       if (dateFrom) query = query.gte('issue_date', dateFrom);
       if (dateTo) query = query.lte('issue_date', dateTo);
-      const { data, error } = await query.order('issue_date', { ascending: false });
-      if (!error && data && data.length > 0) {
-        invoices = data;
+      const result = await withTimeout(query.order('issue_date', { ascending: false }), 3000);
+      if (!result.error && result.data && result.data.length > 0) {
+        invoices = result.data;
       }
     } catch {
-      // Fall through to demo
+      // Fall through to demo (timeout or network error)
     }
 
     // Use demo data if no real data
@@ -321,29 +358,29 @@ export const reportService = {
 
   /** Generate a Cash Flow report */
   async generateCashFlow(dateFrom?: string, dateTo?: string) {
-    // Try real transactions first
+    // Try real transactions with timeout
     let txns: any[] | null = null;
     try {
       let query = supabase.from('transactions').select('*');
       if (dateFrom) query = query.gte('date', dateFrom);
       if (dateTo) query = query.lte('date', dateTo);
-      const { data, error } = await query.order('date', { ascending: false });
-      if (!error && data && data.length > 0) {
-        txns = data;
+      const result = await withTimeout(query.order('date', { ascending: false }), 3000);
+      if (!result.error && result.data && result.data.length > 0) {
+        txns = result.data;
       }
     } catch {
       // Fall through
     }
 
-    // Fallback: try invoice data
+    // Fallback: try invoice data with timeout
     if (!txns || txns.length === 0) {
       try {
         let invQuery = supabase.from('invoices').select('number, amount, status, issue_date, paid_date, vendors(name)');
         if (dateFrom) invQuery = invQuery.gte('issue_date', dateFrom);
         if (dateTo) invQuery = invQuery.lte('issue_date', dateTo);
-        const { data: invData, error: invError } = await invQuery.order('issue_date', { ascending: false });
-        if (!invError && invData && invData.length > 0) {
-          const invRows = invData.map((inv: any) => ({
+        const invResult = await withTimeout(invQuery.order('issue_date', { ascending: false }), 3000);
+        if (!invResult.error && invResult.data && invResult.data.length > 0) {
+          const invRows = invResult.data.map((inv: any) => ({
             Date: inv.paid_date || inv.issue_date,
             Type: inv.status === 'paid' ? 'payment' : 'pending',
             Description: `${inv.number} - ${inv.vendors?.name || 'Unknown'}`,
@@ -356,9 +393,9 @@ export const reportService = {
             period: { from: dateFrom || 'All time', to: dateTo || 'Present' },
             dataSource: 'Supabase (invoices)',
             summary: {
-              totalInflow: invRows.filter(r => r.Type === 'payment').reduce((s, r) => s + r.Amount, 0),
+              totalInflow: invRows.filter((r: any) => r.Type === 'payment').reduce((s: number, r: any) => s + r.Amount, 0),
               totalOutflow: 0,
-              netCashFlow: invRows.filter(r => r.Type === 'payment').reduce((s, r) => s + r.Amount, 0),
+              netCashFlow: invRows.filter((r: any) => r.Type === 'payment').reduce((s: number, r: any) => s + r.Amount, 0),
             },
             rows: invRows,
           };
@@ -395,16 +432,19 @@ export const reportService = {
 
   /** Generate an AR Aging report */
   async generateARAging() {
-    // Try real data
+    // Try real data with timeout
     let invoices: any[] | null = null;
     try {
-      const { data, error } = await supabase
-        .from('invoices')
-        .select('number, amount, status, due_date, issue_date, vendors(name)')
-        .in('status', ['pending', 'approved', 'overdue'])
-        .order('due_date', { ascending: true });
-      if (!error && data && data.length > 0) {
-        invoices = data;
+      const result = await withTimeout(
+        supabase
+          .from('invoices')
+          .select('number, amount, status, due_date, issue_date, vendors(name)')
+          .in('status', ['pending', 'approved', 'overdue'])
+          .order('due_date', { ascending: true }),
+        3000
+      );
+      if (!result.error && result.data && result.data.length > 0) {
+        invoices = result.data;
       }
     } catch {
       // Fall through
@@ -464,7 +504,7 @@ export const reportService = {
     includeLineItems: boolean;
     groupBy: 'vendor' | 'status' | 'month' | 'category';
   }) {
-    // Try real data
+    // Try real data with timeout
     let invoices: any[] | null = null;
     try {
       let query = supabase
@@ -478,9 +518,9 @@ export const reportService = {
       if (config.statuses.length > 0) query = query.in('status', config.statuses);
       if (config.vendors.length > 0) query = query.in('vendor_id', config.vendors);
 
-      const { data, error } = await query.order('issue_date', { ascending: false });
-      if (!error && data && data.length > 0) {
-        invoices = data;
+      const result = await withTimeout(query.order('issue_date', { ascending: false }), 3000);
+      if (!result.error && result.data && result.data.length > 0) {
+        invoices = result.data;
       }
     } catch {
       // Fall through to demo
@@ -494,6 +534,17 @@ export const reportService = {
     if (useDemo) {
       if (config.statuses.length > 0) {
         source = source.filter(inv => config.statuses.includes(inv.status));
+      }
+      if (config.vendors.length > 0) {
+        // For demo mode, match vendor names to vendor IDs
+        const vendorNameMap: Record<string, string> = {
+          'v1': 'Acme Corp', 'v2': 'Global Media', 'v3': 'TechVision Inc',
+          'v4': 'Design Studio', 'v5': 'CloudNet Services',
+        };
+        const selectedNames = config.vendors.map(id => vendorNameMap[id]).filter(Boolean);
+        if (selectedNames.length > 0) {
+          source = source.filter(inv => selectedNames.includes(inv.vendor_name));
+        }
       }
       if (config.dateFrom) {
         source = source.filter(inv => inv.issue_date >= config.dateFrom!);
