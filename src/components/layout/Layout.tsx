@@ -6,6 +6,7 @@ import { useUIStore } from '@/store/index';
 import { useIsMobile } from '@/hooks';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { AIChatbot } from '@/components/ui/AIChatbot';
 
 export function Layout() {
   const { isAuthenticated } = useAuthStore();
@@ -30,6 +31,7 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+      <AIChatbot />
     </div>
   );
 }
