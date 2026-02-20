@@ -1,8 +1,38 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
+
+# Cloudflare
 .wrangler/
+
+# Environment variables
 .dev.vars
 .env
+.env.*
+
+# Logs
 *.log
+npm-debug.log*
+
+# PM2
 .pm2/
 pids/
+*.pid
+*.pid.lock
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Core dumps
+core
+
+# Large files
+*.tar.gz
+*.zip
