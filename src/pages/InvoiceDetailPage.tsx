@@ -68,6 +68,42 @@ export function InvoiceDetailPage() {
     );
   };
 
+  const handleDownloadPDF = () => {
+    if (!invoice) return;
+    const content = [
+      `INVOICE ${invoice.number}`,
+      `${'='.repeat(40)}`,
+      `Vendor: ${invoice.vendor}`,
+      `Status: ${invoice.status}`,
+      `Amount: ${formatCurrency(invoice.amount)} ${invoice.currency}`,
+      `Issue Date: ${invoice.issueDate}`,
+      `Due Date: ${invoice.dueDate}`,
+      invoice.paidDate ? `Paid Date: ${invoice.paidDate}` : '',
+      invoice.description ? `Description: ${invoice.description}` : '',
+      '',
+      'LINE ITEMS:',
+      `${'-'.repeat(40)}`,
+      ...invoice.lineItems.map(li => `  ${li.description} — ${li.quantity} × ${formatCurrency(li.unitPrice)} = ${formatCurrency(li.total)}`),
+      `${'-'.repeat(40)}`,
+      `TOTAL: ${formatCurrency(invoice.amount)}`,
+      '',
+      '---',
+      'Note: Demo download. In production this would be a PDF.',
+    ].filter(Boolean).join('\n');
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${invoice.number}_invoice.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSendReminder = () => {
+    if (!invoice) return;
+    alert(`Payment reminder sent for ${invoice.number} (${formatCurrency(invoice.amount)}) to ${invoice.vendor}.\n\nNote: In production this would trigger an email via the payment system.`);
+  };
+
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Header */}
@@ -89,7 +125,7 @@ export function InvoiceDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
+          <Button variant="outline" size="sm" icon={<Download className="w-3.5 h-3.5" />} onClick={handleDownloadPDF}>
             Download PDF
           </Button>
           {invoice.status === 'pending' && (
@@ -103,7 +139,7 @@ export function InvoiceDetailPage() {
             </Button>
           )}
           {invoice.status === 'overdue' && (
-            <Button variant="danger" size="sm" icon={<AlertTriangle className="w-3.5 h-3.5" />}>
+            <Button variant="danger" size="sm" icon={<AlertTriangle className="w-3.5 h-3.5" />} onClick={handleSendReminder}>
               Send Reminder
             </Button>
           )}

@@ -23,6 +23,7 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -186,18 +187,8 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => {
-                const emailInput = document.getElementById('email') as HTMLInputElement;
-                const passwordInput = document.getElementById('password') as HTMLInputElement;
-                if (emailInput && passwordInput) {
-                  // Use native setter to trigger React's onChange
-                  const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-                  if (nativeInputValueSetter) {
-                    nativeInputValueSetter.call(emailInput, 'client@llyc.net');
-                    emailInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    nativeInputValueSetter.call(passwordInput, 'Portal2026!');
-                    passwordInput.dispatchEvent(new Event('input', { bubbles: true }));
-                  }
-                }
+                setValue('email', 'client@llyc.net', { shouldValidate: true });
+                setValue('password', 'Portal2026!', { shouldValidate: true });
               }}
               className="text-xs font-medium text-brand-red hover:underline whitespace-nowrap ml-3"
             >

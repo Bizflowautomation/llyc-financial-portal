@@ -14,6 +14,31 @@ import {
   ArrowUpDown, X, CheckCircle, AlertCircle,
 } from 'lucide-react';
 
+// ── CSV helper ──
+function downloadCSV(rows: Record<string, any>[], filename: string) {
+  if (rows.length === 0) return;
+  const headers = Object.keys(rows[0]);
+  const csvContent = [
+    headers.join(','),
+    ...rows.map((row) =>
+      headers.map((h) => {
+        const val = row[h];
+        const str = String(val ?? '');
+        return str.includes(',') || str.includes('"') || str.includes('\n')
+          ? `"${str.replace(/"/g, '""')}"`
+          : str;
+      }).join(',')
+    ),
+  ].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 const statusOptions: { value: InvoiceStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'draft', label: 'Draft' },
@@ -131,6 +156,22 @@ export function InvoicesPage() {
     }
   };
 
+  const handleExport = () => {
+    if (filtered.length === 0) return;
+    const rows = filtered.map((inv) => ({
+      'Invoice #': inv.number,
+      Vendor: inv.vendor,
+      Amount: inv.amount,
+      Status: inv.status,
+      'Issue Date': inv.issueDate,
+      'Due Date': inv.dueDate,
+      Currency: inv.currency,
+    }));
+    downloadCSV(rows, `invoices_export_${new Date().toISOString().split('T')[0]}.csv`);
+    setShowSuccessToast(true);
+    setTimeout(() => setShowSuccessToast(false), 3000);
+  };
+
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Success toast */}
@@ -188,6 +229,7 @@ export function InvoicesPage() {
                 variant="outline"
                 size="sm"
                 icon={<Download className="w-3.5 h-3.5" />}
+                onClick={handleExport}
               >
                 Export
               </Button>

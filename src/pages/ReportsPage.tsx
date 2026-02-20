@@ -14,9 +14,9 @@ import { formatDate, formatCurrency, cn } from '@/utils';
 import type { ReportType } from '@/types';
 import {
   TrendingUp, ArrowRightLeft, Clock, Calendar, Download,
-  FileText, Play, Pause, Trash2, Plus, Settings, BarChart3,
+  FileText, Play, Pause, Trash2, Plus, BarChart3,
   DollarSign, PieChart, ArrowUpRight, Loader2, CheckCircle,
-  AlertCircle, X, Eye, Mail, Edit3, CalendarPlus,
+  AlertCircle, Eye, Mail, Edit3, CalendarPlus,
 } from 'lucide-react';
 
 const reportIcons: Record<string, React.FC<{ className?: string }>> = {

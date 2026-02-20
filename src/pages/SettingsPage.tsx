@@ -8,7 +8,7 @@ import { cn } from '@/utils';
 import type { UserSettings } from '@/types';
 import {
   User, Bell, Shield, Sparkles, Save, Camera,
-  Monitor, Smartphone, Clock, Trash2, Key, Mail,
+  Key, Mail, CheckCircle, AlertCircle,
 } from 'lucide-react';
 
 type SettingsTab = 'profile' | 'notifications' | 'security' | 'ai';
@@ -28,6 +28,7 @@ export function SettingsPage() {
   const [localSettings, setLocalSettings] = useState<UserSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Sync fetched settings to local state
   useEffect(() => {
@@ -35,6 +36,11 @@ export function SettingsPage() {
       setLocalSettings(settings);
     }
   }, [settings, localSettings]);
+
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
 
   const handleSave = async () => {
     if (!localSettings) return;
@@ -56,7 +62,7 @@ export function SettingsPage() {
     const confirmPassword = (form.elements.namedItem('confirmPassword') as HTMLInputElement).value;
 
     if (newPassword !== confirmPassword) {
-      alert('Passwords do not match');
+      showToast('Passwords do not match', 'error');
       return;
     }
 
@@ -65,11 +71,15 @@ export function SettingsPage() {
     setSaving(false);
 
     if (result.success) {
-      alert('Password updated successfully');
+      showToast('Password updated successfully', 'success');
       form.reset();
     } else {
-      alert(result.error || 'Failed to update password');
+      showToast(result.error || 'Failed to update password', 'error');
     }
+  };
+
+  const handleChangePhoto = () => {
+    showToast('Photo upload is available in production mode', 'success');
   };
 
   const toggleNotification = (key: keyof UserSettings['notifications']) => {
@@ -84,6 +94,17 @@ export function SettingsPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn">
+      {/* Toast */}
+      {toast && (
+        <div className={cn(
+          'fixed top-4 right-4 z-[60] px-4 py-3 rounded-lg shadow-elevated flex items-center gap-2 animate-slideIn',
+          toast.type === 'success' ? 'bg-success text-white' : 'bg-danger text-white'
+        )}>
+          {toast.type === 'success' ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+          <span className="text-sm font-medium">{toast.message}</span>
+        </div>
+      )}
+
       <div>
         <h1 className="text-xl font-bold text-content-primary">Settings</h1>
         <p className="text-sm text-content-tertiary mt-0.5">Manage your account preferences and security.</p>
@@ -129,7 +150,7 @@ export function SettingsPage() {
                         {user?.name.split(' ').map((w) => w[0]).join('')}
                       </div>
                       <div>
-                        <Button variant="outline" size="sm" icon={<Camera className="w-3.5 h-3.5" />}>
+                        <Button variant="outline" size="sm" icon={<Camera className="w-3.5 h-3.5" />} onClick={handleChangePhoto}>
                           Change Photo
                         </Button>
                         <p className="text-xs text-content-muted mt-1">JPG, PNG. Max 2MB.</p>

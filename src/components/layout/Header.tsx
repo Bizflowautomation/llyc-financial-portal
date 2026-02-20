@@ -56,6 +56,24 @@ export function Header() {
     }
   };
 
+  const handleGlobalSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      if (q.includes('inv') || q.includes('bill') || q.includes('vendor')) {
+        navigate(`/invoices`);
+      } else if (q.includes('doc') || q.includes('upload') || q.includes('w-9') || q.includes('contract')) {
+        navigate(`/documents`);
+      } else if (q.includes('report') || q.includes('p&l') || q.includes('cash') || q.includes('chart')) {
+        navigate(`/reports`);
+      } else if (q.includes('setting') || q.includes('profile') || q.includes('password') || q.includes('notification')) {
+        navigate(`/settings`);
+      } else {
+        navigate(`/invoices`);
+      }
+      setSearchQuery('');
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -84,6 +102,7 @@ export function Header() {
               placeholder="Search invoices, documents..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={handleGlobalSearch}
               className="w-full pl-9 pr-3 py-2 text-sm bg-surface-secondary rounded-lg border-0 focus:ring-2 focus:ring-brand-red/20 focus:bg-white placeholder:text-content-muted transition-all"
               aria-label="Search"
             />
