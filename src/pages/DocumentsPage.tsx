@@ -11,7 +11,7 @@ import {
   Grid3X3, List, Search, FileText, Image, FileSpreadsheet,
   File, Download, Trash2, CheckCircle, Loader2, AlertCircle,
   FolderOpen, Eye, MoreVertical, Sparkles, X, FolderInput,
-  Info, RefreshCw, Upload,
+  RefreshCw,
 } from 'lucide-react';
 
 const categories: { value: DocumentCategory | 'all'; label: string; icon: React.FC<{ className?: string }> }[] = [
@@ -146,12 +146,16 @@ export function DocumentsPage() {
 
   const handleUpload = (files: File[]) => {
     files.forEach((file) => {
+      const uploadCategory = category !== 'all' ? category : 'other';
       uploadMutation.mutate(
-        { file, category: category !== 'all' ? category : 'other' },
+        { file, category: uploadCategory },
         {
           onSuccess: () => {
-            showToast(`"${file.name}" uploaded successfully`, 'success');
-            setTimeout(() => refetch(), 500);
+            // Delay toast so FileUpload progress animation finishes first
+            setTimeout(() => {
+              showToast(`"${file.name}" uploaded successfully`, 'success');
+              refetch();
+            }, 2500);
           },
           onError: () => {
             showToast(`Failed to upload "${file.name}"`, 'error');

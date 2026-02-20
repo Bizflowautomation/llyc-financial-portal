@@ -58,9 +58,11 @@ export function FileUpload({
   const handleFiles = useCallback(
     (newFiles: File[]) => {
       const valid = newFiles.filter((f) => f.size <= maxSize);
-      valid.forEach(simulateUpload);
+      if (valid.length === 0) return;
+      valid.forEach((f) => simulateUpload(f));
       onUpload?.(valid);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [maxSize, onUpload]
   );
 
@@ -107,7 +109,11 @@ export function FileUpload({
           type="file"
           accept={accept}
           multiple={multiple}
-          onChange={(e) => handleFiles(Array.from(e.target.files || []))}
+          onChange={(e) => {
+            handleFiles(Array.from(e.target.files || []));
+            // Reset so the same file can be re-selected
+            e.target.value = '';
+          }}
           className="hidden"
         />
         <Upload className={cn('w-10 h-10 mx-auto mb-3', isDragging ? 'text-brand-red' : 'text-content-muted')} />
